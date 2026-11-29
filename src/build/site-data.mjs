@@ -2,6 +2,7 @@ import { createTransport, verifyTransport, MAX_SOURCE_CATEGORY_BYTES, MAX_SOURCE
 import { jsonBytes, sha256, safeRelativePath, compareUtf8 } from '../static/common.mjs';
 import { buildGameChangesDomain } from './game-changes.mjs';
 import { buildSkillPresentation } from './skill-presentation.mjs';
+import { buildIconPresentation } from './icon-presentation.mjs';
 import { isSourceDomainPath } from '../../web/source-client.mjs';
 // Same per-file limit as scripts/content/contract-release.mjs (MAX_DOMAIN_BYTES).
 export const MAX_DOMAIN_BYTES = 16 * 1024 * 1024;
@@ -54,6 +55,7 @@ export function buildSiteData({ source, announcements = null, frozen = {}, termR
       for (const warning of warnings) console.warn(warning);
       add('skill-presentation', 'domains/skill-presentation.json', document);
     }
+    if (published) add('icon-presentation', 'domains/icon-presentation.json', buildIconPresentation({ published, blessings: data.blessings, gameVersion }));
     if (termRules) add('term-rules', 'domains/term-rules.json', termRules);
     const index = (item, path) => ({ id: item.id, name: item.name, ...(item.values.family ? { family: item.values.family, mark: item.values.mark } : {}), path });
     const weaponIndex = [];

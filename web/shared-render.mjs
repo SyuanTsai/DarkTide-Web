@@ -1,4 +1,4 @@
-import { sourceItemPresentation, sourceChangeValueText, sourceSkillPresentation, createSharedViewModel, validateAnnouncement } from './shared-view.mjs';
+import { sourceItemPresentation, sourceChangeValueText, sourceSkillPresentation, sourceIconPresentation, createSharedViewModel, validateAnnouncement } from './shared-view.mjs';
 import { formatSkillName } from './skill-presentation.mjs';
 
 export function blessingListTier(applicability) {
@@ -2295,7 +2295,7 @@ const SOURCE_SKILL_CLASSES = {
 };
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
-function appendSourceSkillIcon(container, icon, name, { talentNode = false, start = false } = {}) {
+function appendSourceIcon(container, icon, name, { talentNode = false, start = false } = {}) {
   const fallback = document.createElementNS(SVG_NAMESPACE, 'svg');
   fallback.setAttribute('class', 'talent-icon-fallback');
   fallback.setAttribute('viewBox', '0 0 32 32');
@@ -2311,18 +2311,36 @@ function appendSourceSkillIcon(container, icon, name, { talentNode = false, star
   image.alt = name;
   image.loading = talentNode ? 'eager' : 'lazy';
   image.decoding = 'async';
-  if (talentNode) {
-    image.hidden = true;
-    image.addEventListener('load', () => { fallback.setAttribute('hidden', ''); image.hidden = false; });
-    image.addEventListener('error', () => { fallback.removeAttribute('hidden'); image.hidden = true; });
-  } else {
-    // A lazy image with the hidden attribute is display:none (global [hidden] rule), so Chrome never requests it.
-    // Keep it in layout but invisible until it loads.
-    image.classList.add('icon-pending');
-    image.addEventListener('load', () => { fallback.setAttribute('hidden', ''); image.classList.remove('icon-pending'); });
-    image.addEventListener('error', () => { fallback.removeAttribute('hidden'); image.classList.add('icon-pending'); });
-  }
-  image.src = icon.src;
+  const candidates = [...new Set([icon.mediaSrc, icon.src].filter(Boolean))];
+  let candidateIndex = 0;
+  let exhausted = false;
+  const visibility = loaded => {
+    if (loaded) fallback.setAttribute('hidden', '');
+    else fallback.removeAttribute('hidden');
+    // Lazy images must remain in layout so the browser requests them.
+    if (talentNode) image.hidden = !loaded;
+    else if (loaded) image.classList.remove('icon-pending');
+    else image.classList.add('icon-pending');
+  };
+  const loadCandidate = () => {
+    const src = candidates[candidateIndex];
+    image.dataset.iconSource = src === icon.mediaSrc ? 'media-assets' : 'games-lantern';
+    image.src = src;
+  };
+  visibility(false);
+  image.addEventListener('load', () => { if (!exhausted) visibility(true); });
+  image.addEventListener('error', () => {
+    if (exhausted) return;
+    visibility(false);
+    if (candidateIndex + 1 < candidates.length) {
+      candidateIndex++;
+      loadCandidate();
+    } else {
+      exhausted = true;
+      image.dataset.iconSource = 'fallback';
+    }
+  });
+  loadCandidate();
   container.append(image);
 }
 
@@ -2386,7 +2404,7 @@ function renderSourceTalentTree(main, tree, skillsById, { icons, nameValues }, h
     button.title = name;
     button.style.left = `${position.x / width * 100}%`;
     button.style.top = `${position.y / height * 100}%`;
-    appendSourceSkillIcon(button, icons.get(row.skillId), name, { talentNode: true, start });
+    appendSourceIcon(button, icons.get(row.skillId), name, { talentNode: true, start });
     button.addEventListener('click', () => {
       selectedButton?.setAttribute('aria-pressed', 'false');
       button.setAttribute('aria-pressed', 'true');
@@ -2440,7 +2458,7 @@ function renderSourceItem(parent, item, schemaVersion, context, skillIcons, name
     const header = node('div', null, 'source-skill-heading');
     const icon = skillIcons.get(item.id);
     const image = node('span', null, 'entry-icon');
-    appendSourceSkillIcon(image, icon, p.name);
+    appendSourceIcon(image, icon, p.name);
     const text = node('div');
     text.append(heading);
     if (icon) text.append(link(icon.creditHref, icon.creditText, 'asset-credit'));
@@ -2580,7 +2598,23 @@ function renderSourcePage({ main, buildMeta, result, url }) {
       items = items.filter(i => i.id === id);
       if (!items.length) return renderSourceNotFound(main, url);
     }
-    if(route==='blessings'&&!id) {const list=node('ul',null,'shared-entry-list');for(const item of indexItems){const row=node('li',null,'shared-entry');row.append(link(href({id:item.id}),name(item)));list.append(row);}main.append(list);main.focus();return;}
+    if (route === 'blessings' && !id) {
+      const { blessings: icons } = sourceIconPresentation(domain('icon-presentation'), result.manifest.gameVersion, new Map(indexItems.map(item => [item.id, item])));
+      const list = node('ul', null, 'shared-entry-list');
+      for (const item of indexItems) {
+        const row = node('li', null, 'shared-entry');
+        const itemLink = link(href({ id: item.id }), null, 'source-skill-link');
+        const icon = node('span', null, 'entry-icon');
+        appendSourceIcon(icon, icons.get(item.id), name(item));
+        itemLink.append(icon, node('span', name(item)));
+        row.append(itemLink);
+        list.append(row);
+      }
+      main.append(list);
+      if (indexItems.some(item => icons.has(item.id))) main.append(link('https://darktide.gameslantern.com/', '圖示素材來源：Games Lantern', 'asset-credit'));
+      main.focus();
+      return;
+    }
     for (const item of items) {
       const nameValues = skillPresentation?.nameValues.get(item.id);
       if (!id) {
@@ -2589,7 +2623,7 @@ function renderSourcePage({ main, buildMeta, result, url }) {
         if (skillPresentation) {
           itemLink.className = 'source-skill-link';
           const icon = node('span', null, 'entry-icon');
-          appendSourceSkillIcon(icon, skillPresentation.icons.get(item.id), displayName);
+          appendSourceIcon(icon, skillPresentation.icons.get(item.id), displayName);
           itemLink.replaceChildren(icon, node('span', displayName));
         }
         main.append(itemLink);
@@ -2599,6 +2633,9 @@ function renderSourcePage({ main, buildMeta, result, url }) {
         family: indexItems, blessings: domain('blessings-index')?.items ?? [], href,
         blessingHref: id => `/blessings/?${new URLSearchParams({ id, ...(version ? { version } : {}) })}`,
       } : null, id ? skillPresentation?.icons : null, nameValues);
+    }
+    if (!id && skillPresentation && items.some(item => skillPresentation.icons.has(item.id))) {
+      main.append(link('https://darktide.gameslantern.com/', '圖示素材來源：Games Lantern', 'asset-credit'));
     }
     if(!items.length)main.append(node('p','目前沒有可顯示的資料。'));
   } else {
