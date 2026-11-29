@@ -73,10 +73,11 @@ function validatedIconMedia(icon) {
   return { ...rest, ...(isMediaAssetsAttachmentUrl(mediaSrc) ? { mediaSrc } : {}) };
 }
 
-export function sourceIconPresentation(document, gameVersion, blessingsById) {
+export function sourceIconPresentation(document, gameVersion, blessingsById, weaponFamilies = new Set()) {
   const blessings = new Map();
+  const weapons = new Map();
   if (!isObject(document) || document.schemaVersion !== '1.0.0'
-      || document.category !== 'icon-presentation' || document.gameVersion !== gameVersion) return { blessings };
+      || document.category !== 'icon-presentation' || document.gameVersion !== gameVersion) return { blessings, weapons };
   if (isObject(document.blessings)) {
     for (const [id, icon] of Object.entries(document.blessings)) {
       if (blessingsById.has(id) && isObject(icon) && isGamesLanternSkillImageUrl(icon.src)
@@ -85,7 +86,15 @@ export function sourceIconPresentation(document, gameVersion, blessingsById) {
       }
     }
   }
-  return { blessings };
+  if (isObject(document.weapons)) {
+    for (const [family, icon] of Object.entries(document.weapons)) {
+      if (weaponFamilies.has(family) && isObject(icon) && isGamesLanternSkillImageUrl(icon.src)
+          && icon.creditHref === icon.src && isDisplayText(icon.creditText)) {
+        weapons.set(family, validatedIconMedia(icon));
+      }
+    }
+  }
+  return { blessings, weapons };
 }
 
 function refKey(ref, fallbackKind) {

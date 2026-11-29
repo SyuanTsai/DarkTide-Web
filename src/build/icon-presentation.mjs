@@ -1,7 +1,7 @@
 import { compareUtf8 } from '../static/common.mjs';
 import { buildIconAssets } from './icon-assets.mjs';
 
-export function buildIconPresentation({ published, blessings, gameVersion }) {
+export function buildIconPresentation({ published, blessings, weapons, gameVersion }) {
   const { byId } = buildIconAssets(published);
   const variantAssets = new Map();
   for (const variant of published?.variants ?? []) {
@@ -22,5 +22,24 @@ export function buildIconPresentation({ published, blessings, gameVersion }) {
     const icon = byId.get(assetId);
     if (icon) icons[id] = icon;
   }
-  return { schemaVersion: '1.0.0', gameVersion, category: 'icon-presentation', blessings: icons };
+  const weaponAssets = new Map();
+  for (const weapon of published?.weapons ?? []) {
+    if (weapon.asset_ids?.length && !weaponAssets.has(weapon.weapon_id)) {
+      weaponAssets.set(weapon.weapon_id, weapon.asset_ids[0]);
+    }
+  }
+  const markAssets = new Map();
+  for (const mark of [...(published?.marks ?? [])].sort((a, b) => compareUtf8(a.mark_id, b.mark_id))) {
+    if (mark.asset_ids?.length && !markAssets.has(mark.weapon_id)) {
+      markAssets.set(mark.weapon_id, mark.asset_ids[0]);
+    }
+  }
+  const weaponIcons = {};
+  const families = [...new Set((weapons?.items ?? []).map(item => item.values.family))].sort(compareUtf8);
+  for (const family of families) {
+    const assetId = weaponAssets.has(family) ? weaponAssets.get(family) : markAssets.get(family);
+    const icon = byId.get(assetId);
+    if (icon) weaponIcons[family] = icon;
+  }
+  return { schemaVersion: '1.0.0', gameVersion, category: 'icon-presentation', blessings: icons, weapons: weaponIcons };
 }
