@@ -1,3 +1,4 @@
+import { WEAPON_FAMILY_ENTRY_SELECTOR } from './smoke-selectors.mjs';
 import { sha256 } from '../src/static/common.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -35,7 +36,7 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
       const blessing=await(await page.request.get(origin+`/data/${manifest.dataRevision}/${shard.path}`)).json();
       assertBlessingTiers(await page.locator('#main').innerText(),blessing.items.find(item=>item.id===id).values.tiers,verification.package_kind==='fixture');
       await goto(`/weapons/?version=${pointer.game_version}`);
-      await page.locator('nav[aria-label="武器型號"] a').first().click();await page.locator('[data-item-id]').first().waitFor();
+      await page.locator(WEAPON_FAMILY_ENTRY_SELECTOR).first().click();await page.locator('[data-item-id]').first().waitFor();
       await goto(`/terms/?version=${pointer.game_version}`);
       assert.ok(await page.locator('nav[aria-label="術語分類"] a').count());
       await goto(`/game-changes/?version=${pointer.game_version}`);
