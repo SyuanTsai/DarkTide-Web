@@ -432,8 +432,8 @@ test('UnitT80_技能建置保留首筆署名並只加入合法附件來源', () 
   }
 });
 
-// Scenario: A skill icon supplies an unsafe optional media URL or incompatible document metadata.
-// Purpose: Retain GL-only compatibility while enforcing the optional attachment allowlist.
+// Scenario: A skill icon supplies an unsafe source, unequal credit, unsafe media or incompatible metadata.
+// Purpose: Enforce source and credit rules independently while retaining GL-only compatibility.
 test('UnitT81_技能前端丟棄不合法附件並維持既有文件驗證', () => {
   const document = structuredClone(presentation);
   document.icons[armor.id].mediaSrc = 'https://evil.test/x';
@@ -441,6 +441,13 @@ test('UnitT81_技能前端丟棄不合法附件並維持既有文件驗證', () 
   const icon = sourceSkillPresentation(document, gameVersion, byId).icons.get(armor.id);
   assert.equal(Object.hasOwn(icon, 'mediaSrc'), false);
   assert.equal(icon.src, armorArt);
+  for (const replacement of [
+    { src: 'https://evil.test/x.png', creditHref: 'https://evil.test/x.png' },
+    { creditHref: art('adamant', 'talent', 'different') },
+  ]) {
+    const damaged = { ...document, icons: { [armor.id]: { ...icon, ...replacement } } };
+    assert.equal(sourceSkillPresentation(damaged, gameVersion, byId).icons.size, 0);
+  }
   for (const replacement of [{ schemaVersion: '2.0.0' }, { gameVersion: '1.13.3' }, { category: 'icon-presentation' }]) {
     assert.equal(sourceSkillPresentation({ ...document, ...replacement }, gameVersion, byId).icons.size, 0);
   }
@@ -451,8 +458,8 @@ for (const [number, label, query, talentNode] of [
   ['83', '技能詳情', `id=${encodeURIComponent(armor.id)}`, false],
   ['84', '天賦樹節點', selectedTree, true],
 ]) {
-  // Scenario: Fake image events drive each existing skill surface through the same candidate chain.
-  // Purpose: Verify finite retries, loading visibility and unchanged source attribution on every surface.
+  // Scenario: Fake image events exhaust each skill surface's candidate chain before a late load arrives.
+  // Purpose: Verify finite retries, persistent fallback visibility and unchanged attribution on every surface.
   test(`UnitT${number}_${label}依附件與_GL_降級且耗盡後不重試並保留署名`, () => {
     const document = structuredClone(presentation);
     const mediaSrc = 'https://github.com/user-attachments/assets/abcdef01-2345-6789-abcd-0123456789ab';
@@ -480,6 +487,12 @@ for (const [number, label, query, talentNode] of [
     image.events.get('error')();
     assert.equal(image.srcWrites.length, writes);
     assert.equal(image.src, armorArt);
+    image.events.get('load')();
+    assert.ok(!Object.hasOwn(fallback.attributes, 'hidden'));
+    assert.ok(waiting());
+    assert.equal(image.dataset.iconSource, 'fallback');
+    assert.equal(image.src, armorArt);
+    assert.equal(image.srcWrites.length, writes);
     const direct = renderSkills(query, presentation, [armor]).find(row => row.tagName === 'img');
     assert.equal(direct.src, armorArt);
     assert.equal(direct.dataset.iconSource, 'games-lantern');

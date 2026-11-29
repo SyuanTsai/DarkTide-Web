@@ -66,8 +66,8 @@ test('UnitT30_祝福建置保留合法_GL_並省略無效附件與缺少資產',
   assert.deepEqual(build(null).blessings, {});
 });
 
-// Scenario: Documents or individual icons contain invalid metadata or URLs.
-// Purpose: Reject unsafe records while stripping only invalid optional media sources.
+// Scenario: Documents or icons independently violate metadata, source allowlist or credit equality rules.
+// Purpose: Reject each invalid record independently while stripping only invalid optional media sources.
 test('UnitT40_祝福前端驗證版本識別碼來源與署名並剝除無效附件', () => {
   const document = build();
   const byId = new Map(items.map(entry => [entry.id, entry]));
@@ -76,7 +76,12 @@ test('UnitT40_祝福前端驗證版本識別碼來源與署名並剝除無效附
   const validate = value => sourceIconPresentation(value, '1.13.4', byId).blessings;
   assert.equal(validate(document).get(id).mediaSrc, media);
   assert.equal(validate({ ...document, blessings: { [id]: { ...icon, mediaSrc: 'https://evil.test/x' } } }).get(id).mediaSrc, undefined);
-  for (const replacement of [{ src: 'https://evil.test/x' }, { creditHref: 'https://evil.test/x' }, { creditText: ' ' }]) {
+  for (const replacement of [
+    { src: 'https://evil.test/x.png', creditHref: 'https://evil.test/x.png' },
+    { creditHref: gl('different') },
+    { creditHref: 'https://evil.test/x' },
+    { creditText: ' ' },
+  ]) {
     assert.equal(validate({ ...document, blessings: { [id]: { ...icon, ...replacement } } }).size, 0);
   }
   for (const replacement of [{ schemaVersion: '2.0.0' }, { gameVersion: '1.13.3' }, { category: 'skills' }]) {
@@ -138,8 +143,8 @@ test('UnitT50_祝福列表逐筆放圖示與唯一頁面署名且詳情不加圖
   assert.equal(render(build(), `id=${encodeURIComponent(items[0].id)}`).filter(node => node.className === 'entry-icon').length, 0);
 });
 
-// Scenario: Fake image events simulate media failure, GL failure, late errors and successful loads.
-// Purpose: Guarantee finite fallback attempts without contacting image hosts.
+// Scenario: Fake image events simulate media failure, GL failure, then late errors and loads.
+// Purpose: Keep the fallback visible after exhaustion and guarantee finite attempts without network requests.
 test('UnitT60_祝福圖片依附件與_GL_降級且耗盡後不再重試', () => {
   const container = render().find(node => node.className === 'entry-icon');
   const [fallback, image] = container.childNodes;
@@ -158,6 +163,12 @@ test('UnitT60_祝福圖片依附件與_GL_降級且耗盡後不再重試', () =>
   assert.ok(image.classList.contains('icon-pending'));
   const writes = image.srcWrites.length;
   image.events.get('error')();
+  assert.equal(image.srcWrites.length, writes);
+  image.events.get('load')();
+  assert.ok(!Object.hasOwn(fallback.attributes, 'hidden'));
+  assert.ok(image.classList.contains('icon-pending'));
+  assert.equal(image.dataset.iconSource, 'fallback');
+  assert.equal(image.src, gl('variant'));
   assert.equal(image.srcWrites.length, writes);
   const document = build();
   delete document.blessings[items[0].id].mediaSrc;
