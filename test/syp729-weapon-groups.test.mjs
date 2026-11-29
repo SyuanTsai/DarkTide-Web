@@ -90,10 +90,13 @@ test('UnitT50_CSS_響應式比例',async()=>{
   const css=await readFile(new URL('../web/style.css',import.meta.url),'utf8');
   const blocks=text=>{const result=[];let i=0;while(i<text.length){const o=text.indexOf('{',i);if(o<0)break;let d=1,j=o+1;while(j<text.length&&d){if(text[j]==='{')d++;if(text[j]==='}')d--;j++}assert.equal(d,0);result.push([text.slice(i,o).replace(/\/\*[\s\S]*?\*\//g,'').trim(),text.slice(o+1,j-1)]);i=j}return result};
   const rule=(text,sel)=>blocks(text).find(x=>x[0]===sel)?.[1]??'';
-  assert.match(rule(css,'.weapon-group'),/grid-template-columns:\s*7\.5rem minmax\(0, 1fr\)/);
+  assert.match(rule(css,'.weapon-group'),/display:\s*flex/);
+  assert.match(rule(css,'.weapon-group-family'),/flex-direction:\s*row/);
   assert.match(rule(css,'.weapon-group-family .entry-icon'),/aspect-ratio:\s*740\s*\/\s*640/);
+  assert.match(rule(css,'.weapon-group-family .entry-icon'),/width:\s*7\.5rem/);
+  assert.match(rule(css,'.weapon-type-tabs a'),/min-height:\s*2\.75rem/);
   const mobile=blocks(css).filter(x=>x[0]==='@media (max-width: 760px)').map(x=>x[1]).join('\n');
-  assert.match(rule(mobile,'.weapon-group'),/5\.5rem/); assert.match(rule(mobile,'.weapon-group-marks'),/flex-direction:\s*column/);
+  assert.match(rule(mobile,'.weapon-group-family'),/flex-basis:\s*100%/); assert.match(rule(mobile,'.weapon-group-marks'),/flex-direction:\s*column/);
 });
 import { buildSiteData } from '../src/build/site-data.mjs';
 import { loadSourceData } from '../src/build/source-data.mjs';
