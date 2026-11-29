@@ -6,12 +6,14 @@ import { validatePublishedContent } from '../src/published/contract.mjs';
 
 const content = JSON.parse(readFileSync(new URL('../content/published/content.json', import.meta.url), 'utf8'));
 const assets = new Map(content.assets.map(asset => [asset.asset_id, asset]));
+const placeholderFamilies = new Set(['transonic_knife_p1', 'transonic_sword_p1']);
+const removedAssets = ['github-7bb974343e7f0310c4ddcb5a6eb70cc53f12a36d5604b3c3cb01a3028ce7c6ce', 'github-381a74c29cc32e3635de36038b00844c5fdc68e18a21b088553875671e93c484'];
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 
 // Scenario: The published package references all verified remote icons.
 // Purpose: Prevent missing hashes, unsupported media, or an attachment identity mismatch.
 test('UnitT10_published_icons_have_verified_remote_metadata', () => {
-  assert.equal(content.assets.length, 849);
+  assert.equal(content.assets.length, 847);
   for (const asset of content.assets) {
     assert.equal(asset.path, null, asset.asset_id);
     assert.match(asset.sha256, /^[a-f0-9]{64}$/, asset.asset_id);
@@ -21,13 +23,17 @@ test('UnitT10_published_icons_have_verified_remote_metadata', () => {
   assert.equal(content.game_version, '1.13.1');
 });
 
-// Scenario: Every weapon family has one mastery icon and every mark belongs to a family.
-// Purpose: Keep all 70 weapon and 135 mark pages on their family's verified PNG.
+// Scenario: Two placeholder families use defaults while other families have mastery icons.
+// Purpose: Keep all 70 families and 135 marks consistent with their verified icons or defaults.
 test('UnitT20_weapon_families_and_marks_share_mastery_icons', () => {
   assert.equal(content.weapons.length, 70);
   assert.equal(content.marks.length, 135);
   const weapons = new Map(content.weapons.map(weapon => [weapon.weapon_id, weapon]));
   for (const weapon of content.weapons) {
+    if (placeholderFamilies.has(weapon.weapon_id)) {
+      assert.deepEqual(weapon.asset_ids, [], weapon.weapon_id);
+      continue;
+    }
     assert.equal(weapon.asset_ids.length, 1, weapon.weapon_id);
     const asset = assets.get(weapon.asset_ids[0]);
     assert.ok(asset, weapon.weapon_id);
@@ -35,6 +41,14 @@ test('UnitT20_weapon_families_and_marks_share_mastery_icons', () => {
     assert.equal(asset.media_type, 'image/png');
   }
   for (const mark of content.marks) assert.deepEqual(mark.asset_ids, weapons.get(mark.weapon_id).asset_ids, mark.mark_id);
+});
+
+// Scenario: Placeholder assets are removed while the combined family retains its icon.
+// Purpose: Prevent orphan assets and protect the valid combined family icon.
+test('UnitT25_placeholder_assets_are_removed_and_combined_family_retains_icon', () => {
+  for (const id of removedAssets) assert.equal(assets.has(id), false, id);
+  const combined = content.weapons.find(weapon => weapon.weapon_id === 'transonic_sword_transonic_knife_p1');
+  assert.deepEqual(combined.asset_ids, ['github-c55613d8a2f482dc5a9251f784d8ba499f0084a6acd48aca4ba17474f6052351']);
 });
 
 // Scenario: Metadata and weapon icons are added to the pre-existing attachment set.
