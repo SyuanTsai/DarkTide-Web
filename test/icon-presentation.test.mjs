@@ -285,7 +285,7 @@ test('UnitT100_武器導覽每族一圖保留連結順序與唯一署名且型�
     assert.deepEqual(nav.childNodes.map(node => node.href), ['z', 'a', '無圖', 'é'].map(family =>
       `/weapons/?${new URLSearchParams({ family, ...(query.includes('version=') ? { version: '1.13.4' } : {}) })}`));
     assert.deepEqual(nav.childNodes.map(node => node.textContent), ['z-一型', 'a-一型', '無圖-一型', 'é-一型']);
-    assert.ok(nav.childNodes.every(node => node.className === 'source-skill-link'));
+    assert.ok(nav.childNodes.every(node => node.className === (query ? 'source-skill-link' : 'source-skill-link weapon-family-card')));
     assert.ok(nav.childNodes.every(node => all(node).filter(n => n.className === 'entry-icon').length === 1));
     const outside = nodes.filter(node => !all(nav).includes(node));
     assert.equal(outside.filter(node => node.className === 'entry-icon').length, 0);

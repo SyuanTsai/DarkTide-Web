@@ -2295,7 +2295,7 @@ const SOURCE_SKILL_CLASSES = {
 };
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
-function appendSourceIcon(container, icon, name, { talentNode = false, start = false } = {}) {
+function appendSourceIcon(container, icon, name, { talentNode = false, start = false, decorative = false } = {}) {
   const fallback = document.createElementNS(SVG_NAMESPACE, 'svg');
   fallback.setAttribute('class', 'talent-icon-fallback');
   fallback.setAttribute('viewBox', '0 0 32 32');
@@ -2308,7 +2308,7 @@ function appendSourceIcon(container, icon, name, { talentNode = false, start = f
   container.append(fallback);
   if (!icon) return;
   const image = node('img');
-  image.alt = name;
+  image.alt = decorative ? '' : name;
   image.loading = talentNode ? 'eager' : 'lazy';
   image.decoding = 'async';
   const candidates = [...new Set([icon.mediaSrc, icon.src].filter(Boolean))];
@@ -2549,15 +2549,15 @@ function renderSourcePage({ main, buildMeta, result, url }) {
     const href=params=>`/${route}/?${new URLSearchParams({...params,...(version?{version}:{})})}`;
     const name=item=>`${item.name.zh || '名稱待確認'}${item.name.origin==='glossary'?'（非官方譯名）':''}`;
     if(route==='weapons') {
-      const family=url.searchParams.get('family');const nav=node('nav',null,'source-data-nav');nav.setAttribute('aria-label','武器型號');
+      const family=url.searchParams.get('family');const isFamilyGrid=!url.searchParams.has('family')&&!url.searchParams.has('id');const nav=node('nav',null,isFamilyGrid?'source-data-nav weapon-family-grid':'source-data-nav');nav.setAttribute('aria-label','武器型號');
       const families = new Set(indexItems.map(item => item.family));
       const { weapons: icons } = sourceIconPresentation(domain('icon-presentation'), result.manifest.gameVersion, new Map(), families);
       for (const f of families) {
         const displayName = name(indexItems.find(item => item.family === f));
-        const itemLink = link(href({ family: f }), null, 'source-skill-link');
+        const itemLink = link(href({ family: f }), null, isFamilyGrid ? 'source-skill-link weapon-family-card' : 'source-skill-link');
         const icon = node('span', null, 'entry-icon');
-        appendSourceIcon(icon, icons.get(f), displayName);
-        itemLink.append(icon, node('span', displayName));
+        appendSourceIcon(icon, icons.get(f), displayName, { decorative: true });
+        itemLink.append(icon, node('span', displayName, isFamilyGrid ? 'weapon-family-name' : undefined));
         nav.append(itemLink);
       }
       main.append(nav);
@@ -2611,13 +2611,13 @@ function renderSourcePage({ main, buildMeta, result, url }) {
     }
     if (route === 'blessings' && !id) {
       const { blessings: icons } = sourceIconPresentation(domain('icon-presentation'), result.manifest.gameVersion, new Map(indexItems.map(item => [item.id, item])));
-      const list = node('ul', null, 'shared-entry-list');
+      const list = node('ul', null, 'shared-entry-list blessing-card-list');
       for (const item of indexItems) {
-        const row = node('li', null, 'shared-entry');
+        const row = node('li', null, 'shared-entry blessing-card');
         const itemLink = link(href({ id: item.id }), null, 'source-skill-link');
         const icon = node('span', null, 'entry-icon');
-        appendSourceIcon(icon, icons.get(item.id), name(item));
-        itemLink.append(icon, node('span', name(item)));
+        appendSourceIcon(icon, icons.get(item.id), name(item), { decorative: true });
+        itemLink.append(icon, node('span', name(item), 'blessing-card-name'));
         row.append(itemLink);
         list.append(row);
       }
