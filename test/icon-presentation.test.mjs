@@ -51,7 +51,7 @@ test('UnitT20_祝福建置優先變體並以最小祝福識別碼及_UTF8_排序
   assert.equal(document.blessings[items[1].id].mediaSrc, media);
   assert.equal(document.blessings[items[0].id].mediaSrc, media);
   assert.equal(document.blessings[items[2].id], undefined);
-  assert.equal(Object.hasOwn(document, 'weapons'), false);
+  assert.deepEqual(document.weapons, {});
   assert.deepEqual(build({ ...published, blessings: published.blessings.toReversed() }, items.toReversed()), document);
   assert.equal(document.schemaVersion, '1.0.0');
   assert.equal(document.category, 'icon-presentation');
@@ -180,8 +180,8 @@ test('UnitT60_祝福圖片依附件與_GL_降級且耗盡後不再重試', () =>
 });
 
 // Scenario: Build with and without published content, then request blessing and weapon routes.
-// Purpose: Verify optional domain integration and keep weapon loading unchanged.
-test('InterT70_建置與用戶端選用祝福圖示_domain_且武器不載入', async () => {
+// Purpose: Verify optional icon domains on blessing and all weapon routes.
+test('InterT70_建置與用戶端選用圖示_domain_涵蓋武器列表家族與詳情', async () => {
   const source = await loadSourceData({ directory: fileURLToPath(new URL('./fixtures/source-data', import.meta.url)), fixture: true });
   for (const content of [null, published]) {
     const bundle = buildSiteData({ source, published: content });
@@ -190,9 +190,149 @@ test('InterT70_建置與用戶端選用祝福圖示_domain_且武器不載入', 
       fetchImpl: async path => new Response(bundle.files.get(path.slice(1)), { headers: { 'content-type': 'application/json' } }) });
     const blessings = await client.load({ pathname: '/blessings/' });
     assert.equal(blessings.domains.some(row => row.kind === 'icon-presentation'), Boolean(content));
-    const weapons = await client.load({ pathname: '/weapons/' });
-    assert.equal(weapons.domains.some(row => row.kind === 'icon-presentation'), false);
+    const index = JSON.parse([...bundle.files].find(([path]) => path.endsWith('/domains/weapons-index.json'))[1]);
+    for (const search of ['', `?family=${encodeURIComponent(index.items[0].family)}`, `?id=${encodeURIComponent(index.items[0].id)}`]) {
+      const weapons = await client.load({ pathname: '/weapons/', search });
+      assert.equal(weapons.status, 'ready');
+      assert.equal(weapons.domains.some(row => row.kind === 'weapons-index'), true);
+      assert.equal(weapons.domains.some(row => row.kind === 'icon-presentation'), Boolean(content));
+    }
     const manifest = JSON.parse(bundle.files.get(pointer.manifest_path.slice(1)));
     assert.equal(manifest.files.some(row => row.path === 'domains/icon-presentation.json'), Boolean(content));
   }
+});
+
+const weapon = (family, mark = '一型') => ({ ...item(`${family}-${mark}`), id: `darktide:weapon:${family}-${mark}`,
+  values: { family, mark, actions: [], bars: [], blessings: [] } });
+const weaponItems = [weapon('z'), weapon('a'), weapon('z', '二型'), weapon('無圖'), weapon('é')];
+const weaponPublished = {
+  ...published,
+  assets: [...published.assets, asset('weapon'),
+    asset('mark-first', 'https://evil.test/image.png', gl('mark-first'), { sha256: 'b'.repeat(64), media_type: 'image/png' }),
+    asset('mark-last')],
+  weapons: [{ weapon_id: 'z', asset_ids: ['weapon'] }, { weapon_id: 'a', asset_ids: [] },
+    { weapon_id: '無圖', asset_ids: ['bad'] }, { weapon_id: 'not-in-source', asset_ids: ['weapon'] }],
+  marks: [{ weapon_id: 'z', mark_id: 'a', asset_ids: ['mark-first'] },
+    { weapon_id: 'a', mark_id: 'z', asset_ids: ['mark-last'] },
+    { weapon_id: 'a', mark_id: 'é', asset_ids: ['mark-last'] },
+    { weapon_id: 'a', mark_id: 'a', asset_ids: ['mark-first'] },
+    { weapon_id: 'a', mark_id: '0', asset_ids: [] },
+    { weapon_id: 'é', mark_id: 'a', asset_ids: ['mark-last'] }],
+};
+const buildWeapons = (content = weaponPublished, entries = weaponItems) => buildIconPresentation({
+  published: content, blessings: { items }, weapons: { items: entries }, gameVersion: '1.13.4',
+});
+
+// Scenario: Weapon and mark layers overlap, assets have null and populated optional metadata.
+// Purpose: Preserve weapon priority, UTF-8 determinism and existing blessing output.
+test('UnitT80_武器建置優先武器層再取最小型號並依_UTF8_排序且祝福不變', () => {
+  const document = buildWeapons();
+  assert.deepEqual(Object.keys(document.weapons), ['a', 'z', 'é']);
+  assert.equal(document.weapons.z.src, gl('weapon'));
+  assert.equal(document.weapons.z.mediaSrc, media);
+  assert.deepEqual(document.weapons.a, { src: gl('mark-first'), creditHref: gl('mark-first'), creditText: '署名 mark-first' });
+  assert.deepEqual(document.blessings, build(weaponPublished).blessings);
+  assert.deepEqual(buildWeapons({ ...weaponPublished, weapons: weaponPublished.weapons.toReversed(),
+    marks: weaponPublished.marks.toReversed() }, weaponItems.toReversed()), document);
+  assert.deepEqual(buildWeapons(null).weapons, {});
+  assert.deepEqual(buildWeapons({ ...weaponPublished, weapons: [], marks: [] }).weapons, {});
+  assert.equal(buildWeapons({ ...weaponPublished, weapons: [{ weapon_id: 'z', asset_ids: ['missing'] }] }).weapons.z, undefined);
+  assert.equal(buildWeapons({ ...weaponPublished, assets: weaponPublished.assets.filter(row => row.asset_id !== 'mark-last') }).weapons.é, undefined);
+  const markOnly = buildWeapons({ ...weaponPublished, weapons: [] });
+  assert.equal(markOnly.weapons.z.src, gl('mark-first'));
+  assert.equal(document.schemaVersion, '1.0.0');
+});
+
+// Scenario: Each weapon validation constraint is violated independently.
+// Purpose: Drop invalid records and only strip invalid optional attachments.
+test('UnitT90_武器前端驗證家族版本白名單署名並剝除無效附件', () => {
+  const document = buildWeapons();
+  const icon = document.weapons.z;
+  const validate = value => sourceIconPresentation(value, '1.13.4', new Map(), new Set(['z']));
+  assert.deepEqual(validate(document).weapons.get('z'), icon);
+  assert.deepEqual(validate({ ...document, weapons: { z: { ...icon, mediaSrc: 'https://evil.test/image.png' } } }).weapons.get('z'),
+    { src: icon.src, creditHref: icon.creditHref, creditText: icon.creditText });
+  for (const replacement of [
+    { src: 'https://evil.test/image.png', creditHref: 'https://evil.test/image.png' },
+    { creditHref: gl('another-valid-image') }, { creditText: ' ' },
+  ]) assert.equal(validate({ ...document, weapons: { z: { ...icon, ...replacement } } }).weapons.size, 0);
+  assert.equal(validate(document).weapons.has('a'), false);
+  assert.equal(sourceIconPresentation(document, '1.13.4', new Map()).weapons.size, 0);
+  for (const invalid of [null, { ...document, gameVersion: '1.13.3' }, { ...document, schemaVersion: '2.0.0' },
+    { ...document, category: 'skills' }]) {
+    const result = validate(invalid);
+    assert.equal(result.weapons.size, 0);
+    assert.equal(result.blessings.size, 0);
+  }
+});
+
+function renderWeapons(document = buildWeapons(), query = '') {
+  const main = new IconElement('main');
+  renderSharedPage({ main, buildMeta: new IconElement('p'), url: new URL(`https://example.test/weapons/?${query}`), result: {
+    sourceData: true, manifest: { gameVersion: '1.13.4', dataRevision: 'a'.repeat(64) }, versions: [],
+    domains: [{ kind: 'weapons-index', document: { items: weaponItems.map(entry => ({ ...entry, family: entry.values.family })) } },
+      { kind: 'icon-presentation', document }, { kind: 'weapon-family', document: { schemaVersion: '1.0.0', items: weaponItems } }],
+  } });
+  return { main, nodes: all(main), nav: main.childNodes.find(node => node.attributes['aria-label'] === '武器型號') };
+}
+
+// Scenario: Family navigation appears on list, family and detail routes with optional icons.
+// Purpose: Keep link order, text and URLs, one icon per family, one credit and no mark content icons.
+test('UnitT100_武器導覽每族一圖保留連結順序與唯一署名且型號詳情不加圖', () => {
+  for (const query of ['', 'family=z', `id=${encodeURIComponent(weaponItems[0].id)}`, 'family=z&version=1.13.4']) {
+    const { main, nodes, nav } = renderWeapons(buildWeapons(), query);
+    assert.equal(nav.attributes['aria-label'], '武器型號');
+    assert.deepEqual(nav.childNodes.map(node => node.href), ['z', 'a', '無圖', 'é'].map(family =>
+      `/weapons/?${new URLSearchParams({ family, ...(query.includes('version=') ? { version: '1.13.4' } : {}) })}`));
+    assert.deepEqual(nav.childNodes.map(node => node.textContent), ['z-一型', 'a-一型', '無圖-一型', 'é-一型']);
+    assert.ok(nav.childNodes.every(node => node.className === 'source-skill-link'));
+    assert.ok(nav.childNodes.every(node => all(node).filter(n => n.className === 'entry-icon').length === 1));
+    const outside = nodes.filter(node => !all(nav).includes(node));
+    assert.equal(outside.filter(node => node.className === 'entry-icon').length, 0);
+    const credits = nodes.filter(node => node.className === 'asset-credit');
+    assert.equal(credits.length, 1);
+    assert.equal(credits[0].href, 'https://darktide.gameslantern.com/');
+    assert.equal(credits[0].textContent, '圖示素材來源：Games Lantern');
+    assert.equal(main.childNodes[main.childNodes.indexOf(nav) + 1], credits[0]);
+    for (const row of [nav.childNodes[2]]) {
+      assert.equal(all(row).filter(node => node.tagName === 'img').length, 0);
+      assert.equal(all(row).filter(node => node.attributes.class === 'talent-icon-fallback').length, 1);
+    }
+    if (query) assert.ok(outside.some(node => node.tagName === 'article'));
+  }
+  for (const document of [undefined, { ...buildWeapons(), weapons: {} }]) {
+    const rendered = renderWeapons(document === undefined ? null : document);
+    assert.equal(rendered.nodes.filter(node => node.className === 'asset-credit').length, 0);
+    assert.equal(all(rendered.nav).filter(node => node.tagName === 'img').length, 0);
+    assert.equal(all(rendered.nav).filter(node => node.className === 'entry-icon').length, 4);
+  }
+});
+
+// Scenario: Fake image events exhaust media and GL candidates, including late load/error events.
+// Purpose: Keep a finite fallback chain and start GL-only icons at the right candidate.
+test('UnitT110_武器圖片附件_GL_預設降級且耗盡後事件不再改變狀態', () => {
+  const { nav } = renderWeapons();
+  const [fallback, image] = all(nav.childNodes[0]).find(node => node.className === 'entry-icon').childNodes;
+  assert.equal(image.src, media);
+  assert.equal(image.dataset.iconSource, 'media-assets');
+  image.events.get('error')();
+  assert.equal(image.src, gl('weapon'));
+  assert.equal(image.dataset.iconSource, 'games-lantern');
+  image.events.get('load')();
+  assert.ok(Object.hasOwn(fallback.attributes, 'hidden'));
+  image.events.get('error')();
+  assert.equal(image.dataset.iconSource, 'fallback');
+  assert.ok(!Object.hasOwn(fallback.attributes, 'hidden'));
+  const writes = [...image.srcWrites];
+  for (const event of ['error', 'load', 'error', 'load']) image.events.get(event)();
+  assert.deepEqual(image.srcWrites, writes);
+  assert.equal(image.src, gl('weapon'));
+  assert.equal(image.dataset.iconSource, 'fallback');
+  assert.ok(image.classList.contains('icon-pending'));
+  assert.ok(!Object.hasOwn(fallback.attributes, 'hidden'));
+  const direct = all(nav.childNodes[1]).find(node => node.tagName === 'img');
+  assert.equal(direct.src, gl('mark-first'));
+  assert.equal(direct.dataset.iconSource, 'games-lantern');
+  direct.events.get('error')();
+  assert.equal(direct.dataset.iconSource, 'fallback');
 });

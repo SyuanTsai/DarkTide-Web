@@ -2550,8 +2550,19 @@ function renderSourcePage({ main, buildMeta, result, url }) {
     const name=item=>`${item.name.zh || '名稱待確認'}${item.name.origin==='glossary'?'（非官方譯名）':''}`;
     if(route==='weapons') {
       const family=url.searchParams.get('family');const nav=node('nav',null,'source-data-nav');nav.setAttribute('aria-label','武器型號');
-      for(const f of [...new Set(indexItems.map(i=>i.family))]) nav.append(link(href({family:f}),name(indexItems.find(i=>i.family===f))));
-      main.append(nav); if(family) items=items.filter(i=>i.values.family===family);
+      const families = new Set(indexItems.map(item => item.family));
+      const { weapons: icons } = sourceIconPresentation(domain('icon-presentation'), result.manifest.gameVersion, new Map(), families);
+      for (const f of families) {
+        const displayName = name(indexItems.find(item => item.family === f));
+        const itemLink = link(href({ family: f }), null, 'source-skill-link');
+        const icon = node('span', null, 'entry-icon');
+        appendSourceIcon(icon, icons.get(f), displayName);
+        itemLink.append(icon, node('span', displayName));
+        nav.append(itemLink);
+      }
+      main.append(nav);
+      if (icons.size) main.append(link('https://darktide.gameslantern.com/', '圖示素材來源：Games Lantern', 'asset-credit'));
+      if(family) items=items.filter(i=>i.values.family===family);
       else if (!url.searchParams.has('id')) {
         if (url.searchParams.has('mark')) return renderSourceNotFound(main, url);
         main.focus();return;
