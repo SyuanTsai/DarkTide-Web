@@ -5,17 +5,40 @@ import { loadAnnouncements } from '../src/build/announcements.mjs';
 import { fileURLToPath } from 'node:url';
 import { announcementsNewestFirst } from '../web/shared-render.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
-// Scenario: The announcement list page. Purpose: the newest announcement is shown first, same-day posts keep a stable order.
-test('UnitT30_公告列表依發布日期倒序且同日依ID倒序', async () => {
-  const actual = await loadAnnouncements(root);
-  const ordered = announcementsNewestFirst(actual.items);
-  assert.equal(ordered[0].announcementId, 'official:darktide:announcement:2026-11-19-sisters-novitiate-weapons');
-  assert.equal(ordered.at(-1).announcementId, 'official:darktide:announcement:2026-09-18-balance-preview');
+function assertNewestFirst(ordered) {
+  assert.ok(ordered.length > 0);
+  const dates = ordered.map(item => item.publishedOn).sort();
+  assert.equal(ordered[0].publishedOn, dates.at(-1));
+  assert.equal(ordered.at(-1).publishedOn, dates[0]);
   for (let i = 1; i < ordered.length; i++) {
     const [prev, cur] = [ordered[i - 1], ordered[i]];
     assert.ok(prev.publishedOn > cur.publishedOn || (prev.publishedOn === cur.publishedOn && prev.announcementId > cur.announcementId), cur.announcementId);
   }
-  assert.equal(actual.items[0].announcementId, 'official:darktide:announcement:2026-09-18-balance-preview', 'source order is unchanged');
+}
+// Scenario: Sort real announcements and newer synthetic posts. Purpose: verify ordering without depending on a particular announcement.
+test('UnitT30_公告列表依發布日期倒序且同日依ID倒序', async () => {
+  const actual = await loadAnnouncements(root);
+  const originalIds = actual.items.map(item => item.announcementId);
+  assertNewestFirst(announcementsNewestFirst(actual.items));
+  assert.deepEqual(actual.items.map(item => item.announcementId), originalIds);
+  const latest = actual.items.map(item => item.publishedOn).sort().at(-1);
+  const next = new Date(Date.parse(`${latest}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+  const newer = { ...actual.items[0], publishedOn: next, announcementId: 'synthetic:z' };
+  const sameDay = { ...newer, announcementId: 'synthetic:a' };
+  const ordered = announcementsNewestFirst([...actual.items, sameDay, newer]);
+  assertNewestFirst(ordered);
+  assert.deepEqual(ordered.slice(0, 2).map(item => item.announcementId), [newer.announcementId, sameDay.announcementId]);
+});
+// Scenario: Swap two adjacent posts with different dates. Purpose: reject an inverted date order.
+test('UnitT31_日期倒序錯誤時排序檢查失敗', () => {
+  const ordered = [{ publishedOn: '2026-01-03', announcementId: 'a' }, { publishedOn: '2026-01-02', announcementId: 'b' }, { publishedOn: '2026-01-01', announcementId: 'c' }, { publishedOn: '2025-12-31', announcementId: 'd' }];
+  [ordered[1], ordered[2]] = [ordered[2], ordered[1]];
+  assert.throws(() => assertNewestFirst(ordered));
+});
+// Scenario: Swap two same-day posts. Purpose: reject an inverted ID order.
+test('UnitT32_同日ID倒序錯誤時排序檢查失敗', () => {
+  const ordered = [{ publishedOn: '2026-01-02', announcementId: 'a' }, { publishedOn: '2026-01-01', announcementId: 'a' }, { publishedOn: '2026-01-01', announcementId: 'b' }, { publishedOn: '2025-12-31', announcementId: 'a' }];
+  assert.throws(() => assertNewestFirst(ordered));
 });
 const project = x=>{const text={announcementId:x.announcementId}; const walk=(v,p)=>{if(Array.isArray(v))v.forEach((r,i)=>walk(r,p+'['+i+']'));else if(v&&typeof v==='object')for(const [k,r]of Object.entries(v)){if(typeof r==='string'&&/^(?:text|title|alt|caption|label|heading)$/.test(k))text[p?p+'.'+k:k]=r;else if(r&&typeof r==='object')walk(r,p?p+'.'+k:k);}};walk(x,'');return text;};
 const NEW_IDS = [
