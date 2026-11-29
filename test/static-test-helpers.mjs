@@ -26,8 +26,8 @@ export function publishedRemotePackage() {
   data.assets = [{
     asset_id: assetId,
     path: null,
-    sha256: null,
-    media_type: null,
+    sha256: 'a'.repeat(64),
+    media_type: 'image/webp',
     source_url: sourceUrl,
     attribution: { href: 'https://darktide.gameslantern.com/credits/', text: '資料來源：Games Lantern', follow_required: true }
   }];

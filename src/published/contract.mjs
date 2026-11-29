@@ -412,16 +412,22 @@ function bytesMatch(bytes, mediaType, packageKind) {
   }
   return false;
 }
-function validateAssets(data, indexes, assetBytes) {
+function validateAssets(data, indexes, assetBytes, mode) {
   if (!(assetBytes instanceof Map)) fail('assetBytes must be a Map keyed by asset.path');
   const paths = new Set();
   const localPaths = new Set();
   for (const asset of data.assets) {
     exact(asset, ASSET_FIELDS, 'asset');
     safeId(asset.asset_id, 'asset ID');
-    const remote = asset.path === null || asset.sha256 === null || asset.media_type === null;
+    const remote = asset.path === null;
     if (remote) {
-      if (asset.path !== null || asset.sha256 !== null || asset.media_type !== null) fail('remote asset metadata must set path, sha256, and media_type all to null');
+      if (mode === 'strict') {
+        if (asset.sha256 == null || asset.media_type == null) fail('remote asset requires sha256 and media_type');
+        if (typeof asset.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(asset.sha256)) fail('remote asset SHA-256 must be 64 lowercase hexadecimal characters');
+        if (!['image/png', 'image/webp', 'image/jpeg', 'image/gif'].includes(asset.media_type)) fail('remote asset media_type must be a supported raster image type');
+      } else if ((mode !== 'public-output' && mode !== 'legacy-history') || asset.sha256 !== null || asset.media_type !== null) {
+        fail('metadata-free remote asset requires null sha256 and media_type');
+      }
       if (!isGithubAttachmentUrl(asset.source_url)) fail('remote asset source_url must be an exact HTTPS GitHub user-attachments UUID URL');
       if (asset.asset_id !== githubAttachmentAssetId(asset.source_url)) fail('remote asset ID must be the SHA-256 of its exact source_url');
       if (asset.attribution !== null) {
@@ -571,6 +577,15 @@ function validateAssetReferences(data, assets) {
 }
 
 export function validatePublishedContent(data, { assetBytes = new Map() } = {}) {
+  return validateContent(data, assetBytes, 'strict');
+}
+
+// Only the pinned history loader uses this entry point, after verifying the exact source bytes.
+export function validateLegacyHistorySource(data) {
+  return validateContent(data, new Map(), 'legacy-history');
+}
+
+function validateContent(data, assetBytes, assetMode) {
   exact(data, ROOT_FIELDS, 'published content');
   if (data.schema_version !== 2) fail('unsupported published content schema_version');
   if (data.package_kind !== 'published' && data.package_kind !== 'fixture') fail('unsupported package_kind');
@@ -586,7 +601,7 @@ export function validatePublishedContent(data, { assetBytes = new Map() } = {}) 
   validateRows(data, { ...indexes, sources: sourceIds }, data.package_kind);
   validateTalentTrees(Object.hasOwn(data, 'talent_trees') ? data.talent_trees : [], indexes.skills, sourceIds, data.package_kind);
   validateAssetReferences(data, indexes.assets);
-  validateAssets(data, indexes, assetBytes);
+  validateAssets(data, indexes, assetBytes, assetMode);
   validateRelations(data, indexes);
   const routes = validateRoutes(data, indexes);
   return { ...indexes, routes };
@@ -985,7 +1000,7 @@ export function validatePublicFiles(files) {
   validateRows(reconstructed, { ...reconstructedIndexes, sources: reconstructedSources }, catalog.package_kind);
   validateTalentTrees(reconstructed.talent_trees, reconstructedIndexes.skills, reconstructedSources, catalog.package_kind);
   validateAssetReferences(reconstructed, reconstructedIndexes.assets);
-  validateAssets(reconstructed, reconstructedIndexes, outputAssetBytes);
+  validateAssets(reconstructed, reconstructedIndexes, outputAssetBytes, 'public-output');
   validateRelations(reconstructed, reconstructedIndexes);
   validateRoutes(reconstructed, reconstructedIndexes);
   for (const treeOutput of treeOutputs) {
