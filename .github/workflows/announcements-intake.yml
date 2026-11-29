@@ -274,11 +274,14 @@ jobs:
         run: |
           set -uo pipefail
           mkdir -p "$RUNNER_TEMP/announcement-logs"
+          # GitHub bash starts with -e, so capture a failing pipeline explicitly.
+          set +e
           node --test test/announcements-intake.test.mjs test/wp5-announcements.test.mjs \
             2>&1 | tee "$RUNNER_TEMP/announcement-logs/tests.log"
           test_status=${PIPESTATUS[0]}
-          build_status=$(cat "$RUNNER_TEMP/build-status")
-          check_status=$(cat "$RUNNER_TEMP/check-status")
+          set -e
+          build_status=$(cat "$RUNNER_TEMP/build-status" 2>/dev/null) || build_status=1
+          check_status=$(cat "$RUNNER_TEMP/check-status" 2>/dev/null) || check_status=1
           gate_errors=0
           if [[ -s "$RUNNER_TEMP/gate-errors.txt" ]]; then gate_errors=1; fi
           passed=false
