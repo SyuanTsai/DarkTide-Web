@@ -612,7 +612,7 @@ test('InterT07_roundtrips_variant_effect_text_in_detail_record', () => {
 function remoteAttachment(url = 'https://github.com/user-attachments/assets/12345678-1234-4234-9234-123456789abc') {
   const asset_id = 'github-' + createHash('sha256').update(url).digest('hex');
   return {
-    asset_id, path: null, sha256: null, media_type: null, source_url: url,
+    asset_id, path: null, sha256: 'a'.repeat(64), media_type: 'image/webp', source_url: url,
     attribution: { href: 'https://gameslantern.com/storage/sites/darktide/icons/sample.svg', text: '圖片來源：Games Lantern', follow_required: true }
   };
 }
@@ -650,7 +650,7 @@ test('InterT09_generates_remote_attachment_only_published_package', () => {
   }
 });
 
-// Scenario: A remote image URL or its nullable metadata is malformed.
+// Scenario: A remote image URL or its required metadata is malformed.
 // Purpose: Accept only the exact HTTPS GitHub user-attachments UUID form and prevent partial remote/local records.
 test('UnitT23_rejects_noncanonical_remote_asset_urls_and_partial_metadata', () => {
   const base = 'https://github.com/user-attachments/assets/12345678-1234-4234-9234-123456789abc';
@@ -666,7 +666,7 @@ test('UnitT23_rejects_noncanonical_remote_asset_urls_and_partial_metadata', () =
     assert.throws(() => validatePublishedContent(publishedRemoteModel(url)), /remote|attachment|asset source_url/i, url);
   }
   const partial = publishedRemoteModel();
-  partial.assets[0].media_type = 'image/png';
+  partial.assets[0].media_type = null;
   assert.throws(() => validatePublishedContent(partial), /remote|metadata|asset path/i);
   const wrongId = publishedRemoteModel();
   wrongId.assets[0].asset_id = 'github-not-the-url-hash';
@@ -714,10 +714,91 @@ test('InterT10_rejects_remote_detail_credit_tampering', () => {
   }
 });
 
+// Scenario: A generated remote detail receives an extra asset field after publication.
+// Purpose: Preserve the exact metadata-free output format while rejecting arbitrary additions.
+test('InterT11_public_remote_details_reject_extra_asset_fields', () => {
+  const baseFiles = createPublicFiles(publishedRemoteModel());
+  assert.doesNotThrow(() => validatePublicFiles(baseFiles));
+  for (const extra of [{ sha256: 'a'.repeat(64) }, { media_type: 'image/png' }, { unexpected: true }]) {
+    const files = new Map(baseFiles);
+    const catalog = JSON.parse(files.get('catalog.json'));
+    const entry = catalog.entries.find(row => row.kind === 'skill');
+    const detail = JSON.parse(files.get(entry.detail_path));
+    Object.assign(detail.assets[0], extra);
+    files.set(entry.detail_path, JSON.stringify(detail));
+    assert.throws(() => validatePublicFiles(files), /detail asset.*(field|key)|unexpected.*(sha256|media_type|unexpected)/i);
+  }
+});
+
 // Scenario: Asset bytes are supplied for a file absent from the public model.
 // Purpose: Reject accidental unlisted local files instead of silently dropping or publishing them.
 test('UnitT25_rejects_unlisted_local_asset_bytes', () => {
   const bytes = new Map(assetBytes);
   bytes.set('icons/unlisted.png', Buffer.from('not an image'));
   assert.throws(() => validatePublishedContent(completeModel(), { assetBytes: bytes }), /unlisted|unreferenced|assetBytes/i);
+});
+
+function remoteMetadataModel() {
+  const data = publishedRemoteModel();
+  Object.assign(data.assets[0], { sha256: 'a'.repeat(64), media_type: 'image/webp' });
+  return data;
+}
+
+// Scenario: Remote attachments carry verified hashes and a supported raster content type.
+// Purpose: Accept metadata without requiring local bytes or changing public detail fields.
+test('UnitT26_accepts_verified_remote_raster_metadata', () => {
+  for (const media_type of ['image/png', 'image/webp', 'image/jpeg', 'image/gif']) {
+    const data = remoteMetadataModel();
+    data.assets[0].media_type = media_type;
+    assert.doesNotThrow(() => validatePublishedContent(data));
+  }
+});
+
+for (const [name, patch, expected] of [
+  ['UnitT27_rejects_remote_null_sha256', { sha256: null }, /remote asset requires sha256 and media_type/],
+  ['UnitT28_rejects_remote_null_media_type', { media_type: null }, /remote asset requires sha256 and media_type/],
+  ['UnitT29_rejects_legacy_remote_null_metadata', { sha256: null, media_type: null }, /remote asset requires sha256 and media_type/],
+  ['UnitT30_rejects_remote_short_sha256', { sha256: 'a'.repeat(63) }, /remote asset SHA-256/],
+  ['UnitT31_rejects_remote_uppercase_sha256', { sha256: 'A'.repeat(64) }, /remote asset SHA-256/],
+  ['UnitT32_rejects_remote_svg_media_type', { media_type: 'image/svg+xml' }, /remote asset media_type/],
+  ['UnitT33_rejects_remote_nonimage_media_type', { media_type: 'text/html' }, /remote asset media_type/]
+]) {
+  // Scenario: Exactly one metadata requirement is violated in an otherwise valid remote model.
+  // Purpose: Reject missing, malformed, or unsupported remote metadata for the stated reason.
+  test(name, () => {
+    const data = remoteMetadataModel();
+    Object.assign(data.assets[0], patch);
+    assert.throws(() => validatePublishedContent(data), expected);
+  });
+}
+
+// Scenario: A valid remote model uses an ID other than its exact URL hash.
+// Purpose: Preserve the stable attachment identity rule under the new metadata contract.
+test('UnitT34_rejects_verified_remote_wrong_asset_id', () => {
+  const data = remoteMetadataModel();
+  data.assets[0].asset_id = 'github-' + 'b'.repeat(64);
+  data.skills[0].asset_ids = [data.assets[0].asset_id];
+  assert.throws(() => validatePublishedContent(data), /remote asset ID/);
+});
+
+// Scenario: All metadata is valid but the attachment URL belongs to another HTTPS host.
+// Purpose: Reject foreign URLs even when their asset ID matches the URL hash.
+test('UnitT35_rejects_verified_remote_non_github_url', () => {
+  const data = remoteMetadataModel();
+  data.assets[0].source_url = 'https://example.test/image.png';
+  data.assets[0].asset_id = 'github-' + createHash('sha256').update(data.assets[0].source_url).digest('hex');
+  data.skills[0].asset_ids = [data.assets[0].asset_id];
+  assert.throws(() => validatePublishedContent(data), /remote asset source_url/);
+});
+
+// Scenario: A current input has missing remote metadata and requests a non-strict mode.
+// Purpose: Keep output reconstruction and legacy history exceptions inaccessible to content.json.
+test('UnitT36_current_input_cannot_select_metadata_free_validation', () => {
+  for (const patch of [{ sha256: null }, { media_type: null }, { sha256: null, media_type: null }]) {
+    for (const mode of ['public-output', 'legacy-history']) {
+      const data = remoteMetadataModel();
+      Object.assign(data.assets[0], patch);
+      assert.throws(() => validatePublishedContent(data, { mode }), /remote asset requires sha256 and media_type/);
+    }
+  }
 });

@@ -3,7 +3,7 @@ import { lstat, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { validatePublishedContent } from '../../src/published/contract.mjs';
+import { validateLegacyHistorySource } from '../../src/published/contract.mjs';
 
 export const W14_HISTORY_SCHEMA = 'w14.historical-player-index.v1';
 export const W14_HISTORY_DIRECTORY = 'content/history/1.13.1';
@@ -64,7 +64,7 @@ function parsePublishedHistorySource(sourceBytes) {
     || source.game_version !== FIXED_HISTORY_SOURCE.gameVersion) {
     throw new Error('fixed 1.13.1 history source identity differs from the pinned published input');
   }
-  validatePublishedContent(source);
+  validateLegacyHistorySource(source);
   return source;
 }
 

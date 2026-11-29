@@ -5,6 +5,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { validatePublishedContent } from '../src/published/contract.mjs';
 
 import {
   createW14HistoryManifest,
@@ -108,6 +109,28 @@ test('UnitT30_history-manifest-binds-pinned-source-and-actual-projection-bytes',
   assert.equal(manifest.source.gameVersion, source.game_version);
   assert.deepEqual(projection.projection, JSON.parse(projectionBytes.toString('utf8')));
   assert.deepEqual(manifest, createW14HistoryManifest(sourceBytes, projectionBytes, projection.report));
+});
+
+// Scenario: A same-length historical input has invalid JSON or a harmless changed string.
+// Purpose: Reject unpinned bytes before parsing or invoking the isolated legacy validator.
+test('UnitT31_history_hash_check_precedes_legacy_validation', async () => {
+  const original = await readFile(path.join(REPO_ROOT, 'content/history/1.13.1/source-content.json'));
+  const invalidJson = Buffer.from(original);
+  invalidJson[0] = 0x21;
+  const validLegacy = Buffer.from(original.toString('utf8').replace('Games Lantern', 'Games Lantera'));
+  assert.equal(validLegacy.length, original.length);
+  assert.notDeepEqual(validLegacy, original);
+  for (const bytes of [invalidJson, validLegacy]) {
+    assert.throws(() => createW14HistoryPlayerProjection(bytes), /does not match the pinned published bytes/);
+  }
+});
+
+// Scenario: The pinned historical source is supplied to the current content input API.
+// Purpose: Keep the history-only null metadata exception out of current content validation.
+test('UnitT32_legacy_history_metadata_is_rejected_as_current_content', async () => {
+  const source = JSON.parse(await readFile(path.join(REPO_ROOT, 'content/history/1.13.1/source-content.json'), 'utf8'));
+  assert.throws(() => validatePublishedContent(source), /remote asset requires sha256 and media_type/);
+  assert.throws(() => validatePublishedContent(source, { mode: 'legacy-history' }), /remote asset requires sha256 and media_type/);
 });
 
 // Scenario: The fixed history input directory has the verified source plus the two generated player files.
