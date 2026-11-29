@@ -8,7 +8,7 @@ test('InterT10_published_blessings_have_effects_for_every_weapon',()=>{
  assert.deepEqual(c.blessings.filter(b=>!b.effect_zh_tw).map(b=>b.blessing_id),[]);
  assert.deepEqual(c.variants.filter(b=>!b.effect_zh_tw).map(b=>b.variant_id),[]);
 });
-// Scenario: Reviewed blessing repairs, Holy Tools, and player wording change only their approved fields.
+// Scenario: Reviewed blessing repairs, Holy Tools, player wording, and SYP-723 icons change only their approved fields.
 // Purpose: Reject accidental source, number, relation, or tree mutations during content recovery.
 test('InterT20_effect_repairs_preserve_all_other_public_fields',()=>{
  const before=JSON.parse(fs.readFileSync(new URL('../docs/acceptance/content-ux-20261011/content.before.json',import.meta.url)));
@@ -39,6 +39,43 @@ test('InterT20_effect_repairs_preserve_all_other_public_fields',()=>{
   assert.ok(row,'reviewed record must exist');
   assert.equal(row[p.field],p.before,'wording baseline must match the reviewed text');
   row[p.field]=p.after;
+ }
+ const icons=JSON.parse(fs.readFileSync(new URL('../docs/acceptance/syp-723-icons/icon-metadata.json',import.meta.url)));
+ assert.equal(icons.ticket,'SYP-723');
+ assert.equal(icons.asset_metadata.length,779);
+ assert.equal(icons.added_assets.length,70);
+ assert.equal(icons.weapon_asset_ids.length,70);
+ assert.equal(icons.mark_asset_ids.length,135);
+ assert.equal(icons.blessing_asset_ids.length,1);
+ for(const p of icons.asset_metadata){
+  const asset=before.assets.find(a=>a.asset_id===p.asset_id);
+  assert.ok(asset,'reviewed asset must exist');
+  assert.equal(asset.sha256,null,'icon metadata baseline must have null sha256');
+  assert.equal(asset.media_type,null,'icon metadata baseline must have null media_type');
+  asset.sha256=p.sha256;
+  asset.media_type=p.media_type;
+ }
+ before.assets.push(...icons.added_assets);
+ before.assets.sort((a,b)=>a.asset_id<b.asset_id?-1:a.asset_id>b.asset_id?1:0);
+ for(const p of icons.weapon_asset_ids){
+  const weapon=before.weapons.find(w=>w.weapon_id===p.weapon_id);
+  assert.ok(weapon,'reviewed weapon must exist');
+  assert.deepEqual(weapon.asset_ids,[],'weapon icon baseline must be empty');
+  weapon.asset_ids=p.asset_ids;
+ }
+ for(const p of icons.mark_asset_ids){
+  const mark=before.marks.find(m=>m.mark_id===p.mark_id);
+  assert.ok(mark,'reviewed mark must exist');
+  assert.deepEqual(mark.asset_ids,[],'mark icon baseline must be empty');
+  mark.asset_ids=p.asset_ids;
+ }
+ for(const p of icons.blessing_asset_ids){
+  const blessing=before.blessings.find(b=>b.blessing_id===p.blessing_id);
+  assert.ok(blessing,'reviewed blessing must exist');
+  assert.equal(p.blessing_id,'hit-and-run-activated');
+  assert.deepEqual(p.before,[],'reviewed blessing icon baseline must be empty');
+  assert.deepEqual(blessing.asset_ids,p.before,'blessing icon baseline must match the reviewed record');
+  blessing.asset_ids=p.after;
  }
  assert.deepEqual(after,before);
 });
