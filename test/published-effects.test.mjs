@@ -77,5 +77,14 @@ test('InterT20_effect_repairs_preserve_all_other_public_fields',()=>{
   assert.deepEqual(blessing.asset_ids,p.before,'blessing icon baseline must match the reviewed record');
   blessing.asset_ids=p.after;
  }
+ // SYP-729 replaces only the two placeholder mastery icons with defaults.
+ const placeholders=[['transonic_knife_p1','transonic_knife_p1_m1','github-7bb974343e7f0310c4ddcb5a6eb70cc53f12a36d5604b3c3cb01a3028ce7c6ce'],['transonic_sword_p1','transonic_sword_p1_m1','github-381a74c29cc32e3635de36038b00844c5fdc68e18a21b088553875671e93c484']];
+ for(const [weaponId,markId,assetId] of placeholders){
+  const weapon=before.weapons.find(w=>w.weapon_id===weaponId),mark=before.marks.find(m=>m.mark_id===markId);
+  assert.deepEqual(weapon.asset_ids,[assetId]); assert.deepEqual(mark.asset_ids,[assetId]);
+  weapon.asset_ids=[]; mark.asset_ids=[];
+  assert.equal(before.assets.filter(a=>a.asset_id===assetId).length,1);
+  before.assets=before.assets.filter(a=>a.asset_id!==assetId);
+ }
  assert.deepEqual(after,before);
 });
