@@ -197,6 +197,9 @@ test('建置、靜態驗證與技能頁載入支援選用的 skill-presentation 
 });
 
 class SkillElement extends Element {
+  srcWrites = [];
+  set src(value) { this.currentSrc = value; this.srcWrites.push(value); }
+  get src() { return this.currentSrc; }
   className = '';
   classList = {
     add: (...tokens) => {
@@ -221,6 +224,7 @@ before(() => {
   globalThis.document = { head: createElement('head'), createElement, createElementNS: (_namespace, tag) => createElement(tag),
     querySelector: () => null, querySelectorAll: () => [] };
 });
+
 after(() => { globalThis.document = previousDocument; });
 
 function renderSkills(query, document, items) {
@@ -413,3 +417,95 @@ test('清單與詳情顯示技能圖示，載入失敗或資料不合格時顯�
   assert.ok(stimm.some(row => row.attributes.class === 'talent-icon-fallback'));
   assert.ok(stimm.some(row => row.dataset.itemId === missingIcon.id));
 });
+
+// Scenario: Duplicate hrefs and invalid attachment URLs accompany existing skill assets.
+// Purpose: Add optional media without changing the original first-asset selection or credit.
+test('UnitT80_技能建置保留首筆署名並只加入合法附件來源', () => {
+  const mediaSrc = 'https://github.com/user-attachments/assets/abcdef01-2345-6789-abcd-0123456789ab';
+  for (const fields of [{ sha256: null, media_type: null }, { sha256: 'a'.repeat(64), media_type: 'image/png' }]) {
+    const first = { ...fields, asset_id: 'first', source_url: mediaSrc, attribution: { href: armorArt, text: '第一筆' } };
+    const second = { ...first, source_url: mediaSrc.replace('abcdef01', '00000000'), attribution: { href: armorArt, text: '第二筆' } };
+    const icon = project({ assets: [first, second] }, [armor]).document.icons[armor.id];
+    assert.deepEqual(icon, { src: armorArt, creditHref: armorArt, creditText: '第一筆', mediaSrc });
+    const invalid = project({ assets: [{ ...first, source_url: 'https://evil.test/x' }, second] }, [armor]).document.icons[armor.id];
+    assert.deepEqual(invalid, { src: armorArt, creditHref: armorArt, creditText: '第一筆' });
+  }
+});
+
+// Scenario: A skill icon supplies an unsafe source, unequal credit, unsafe media or incompatible metadata.
+// Purpose: Enforce source and credit rules independently while retaining GL-only compatibility.
+test('UnitT81_技能前端丟棄不合法附件並維持既有文件驗證', () => {
+  const document = structuredClone(presentation);
+  document.icons[armor.id].mediaSrc = 'https://evil.test/x';
+  const byId = new Map([[armor.id, armor]]);
+  const icon = sourceSkillPresentation(document, gameVersion, byId).icons.get(armor.id);
+  assert.equal(Object.hasOwn(icon, 'mediaSrc'), false);
+  assert.equal(icon.src, armorArt);
+  for (const replacement of [
+    { src: 'https://evil.test/x.png', creditHref: 'https://evil.test/x.png' },
+    { creditHref: art('adamant', 'talent', 'different') },
+  ]) {
+    const damaged = { ...document, icons: { [armor.id]: { ...icon, ...replacement } } };
+    assert.equal(sourceSkillPresentation(damaged, gameVersion, byId).icons.size, 0);
+  }
+  for (const replacement of [{ schemaVersion: '2.0.0' }, { gameVersion: '1.13.3' }, { category: 'icon-presentation' }]) {
+    assert.equal(sourceSkillPresentation({ ...document, ...replacement }, gameVersion, byId).icons.size, 0);
+  }
+});
+
+for (const [number, label, query, talentNode] of [
+  ['82', '技能清單', `${selectedTree}&view=list`, false],
+  ['83', '技能詳情', `id=${encodeURIComponent(armor.id)}`, false],
+  ['84', '天賦樹節點', selectedTree, true],
+]) {
+  // Scenario: Fake image events exhaust each skill surface's candidate chain before a late load arrives.
+  // Purpose: Verify finite retries, persistent fallback visibility and unchanged attribution on every surface.
+  test(`UnitT${number}_${label}依附件與_GL_降級且耗盡後不重試並保留署名`, () => {
+    const document = structuredClone(presentation);
+    const mediaSrc = 'https://github.com/user-attachments/assets/abcdef01-2345-6789-abcd-0123456789ab';
+    document.icons[armor.id].mediaSrc = mediaSrc;
+    const nodes = renderSkills(query, document, [armor, missingIcon]);
+    const image = nodes.find(row => row.tagName === 'img');
+    const container = nodes.find(row => row.childNodes.includes(image));
+    const fallback = container.childNodes.find(row => row.tagName === 'svg');
+    const waiting = () => talentNode ? image.hidden : image.classList.contains('icon-pending');
+    assert.equal(image.src, mediaSrc);
+    assert.equal(image.dataset.iconSource, 'media-assets');
+    assert.ok(waiting());
+    image.events.get('error')();
+    assert.equal(image.src, armorArt);
+    assert.equal(image.dataset.iconSource, 'games-lantern');
+    assert.ok(waiting());
+    image.events.get('load')();
+    assert.ok(Object.hasOwn(fallback.attributes, 'hidden'));
+    assert.ok(!waiting());
+    image.events.get('error')();
+    assert.equal(image.dataset.iconSource, 'fallback');
+    assert.ok(!Object.hasOwn(fallback.attributes, 'hidden'));
+    assert.ok(waiting());
+    const writes = image.srcWrites.length;
+    image.events.get('error')();
+    assert.equal(image.srcWrites.length, writes);
+    assert.equal(image.src, armorArt);
+    image.events.get('load')();
+    assert.ok(!Object.hasOwn(fallback.attributes, 'hidden'));
+    assert.ok(waiting());
+    assert.equal(image.dataset.iconSource, 'fallback');
+    assert.equal(image.src, armorArt);
+    assert.equal(image.srcWrites.length, writes);
+    const direct = renderSkills(query, presentation, [armor]).find(row => row.tagName === 'img');
+    assert.equal(direct.src, armorArt);
+    assert.equal(direct.dataset.iconSource, 'games-lantern');
+    direct.events.get('error')();
+    assert.equal(direct.dataset.iconSource, 'fallback');
+    const credit = nodes.filter(row => row.className === 'asset-credit');
+    assert.equal(credit.length, 1);
+    assert.equal(credit[0].href, label === '技能詳情' ? armorArt : 'https://darktide.gameslantern.com/');
+    assert.equal(credit[0].textContent, label === '技能詳情' ? '圖示 © Games Lantern' : '圖示素材來源：Games Lantern');
+    if (label === '技能清單') {
+      const empty = renderSkills(query, { ...document, icons: {} }, [armor]);
+      assert.ok(empty.some(row => row.attributes.class === 'talent-icon-fallback'));
+      assert.ok(!empty.some(row => row.className === 'asset-credit'));
+    }
+  });
+}

@@ -1,4 +1,4 @@
-import { formatSkillName, isGamesLanternSkillImageUrl, skillTreeProblem, validatedSkillNameValues } from './skill-presentation.mjs';
+import { formatSkillName, isGamesLanternSkillImageUrl, isMediaAssetsAttachmentUrl, skillTreeProblem, validatedSkillNameValues } from './skill-presentation.mjs';
 
 export function sourceChangeValueText(value) {
   return value === null ? '原始碼未公開' : JSON.stringify(value, (_key, entry) => entry === null ? '原始碼未公開' : entry);
@@ -51,7 +51,7 @@ export function sourceSkillPresentation(document, gameVersion, skillsById) {
     for (const [id, icon] of Object.entries(document.icons)) {
       if (skillsById.has(id) && isObject(icon) && isGamesLanternSkillImageUrl(icon.src)
           && icon.creditHref === icon.src && isDisplayText(icon.creditText)) {
-        icons.set(id, icon);
+        icons.set(id, validatedIconMedia(icon));
       }
     }
   }
@@ -66,6 +66,26 @@ export function sourceSkillPresentation(document, gameVersion, skillsById) {
     }
   }
   return { icons, nameValues, trees };
+}
+
+function validatedIconMedia(icon) {
+  const { mediaSrc, ...rest } = icon;
+  return { ...rest, ...(isMediaAssetsAttachmentUrl(mediaSrc) ? { mediaSrc } : {}) };
+}
+
+export function sourceIconPresentation(document, gameVersion, blessingsById) {
+  const blessings = new Map();
+  if (!isObject(document) || document.schemaVersion !== '1.0.0'
+      || document.category !== 'icon-presentation' || document.gameVersion !== gameVersion) return { blessings };
+  if (isObject(document.blessings)) {
+    for (const [id, icon] of Object.entries(document.blessings)) {
+      if (blessingsById.has(id) && isObject(icon) && isGamesLanternSkillImageUrl(icon.src)
+          && icon.creditHref === icon.src && isDisplayText(icon.creditText)) {
+        blessings.set(id, validatedIconMedia(icon));
+      }
+    }
+  }
+  return { blessings };
 }
 
 function refKey(ref, fallbackKind) {

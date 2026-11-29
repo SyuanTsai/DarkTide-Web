@@ -1,12 +1,12 @@
 import { compareUtf8 } from '../static/common.mjs';
-import { isGamesLanternSkillImageUrl, skillTreeProblem } from '../../web/skill-presentation.mjs';
+import { skillTreeProblem } from '../../web/skill-presentation.mjs';
+import { buildIconAssets } from './icon-assets.mjs';
 
 const publishedArchetypes = new Map([
   ['arbites', 'adamant'],
   ['scum', 'broker'],
   ['skitarii', 'cryptic'],
 ]);
-const defaultCredit = '圖示 © Games Lantern';
 
 function publishedTree(layout, layoutGameVersion) {
   const archetype = publishedArchetypes.get(layout?.archetype) ?? layout?.archetype;
@@ -40,19 +40,13 @@ function referenceTree(layout, layouts) {
 }
 
 export function buildSkillPresentation({ published, skills, gameVersion, layouts = null }) {
-  const assetsByHref = new Map();
-  for (const { attribution } of published?.assets ?? []) {
-    if (isGamesLanternSkillImageUrl(attribution?.href) && !assetsByHref.has(attribution.href)) {
-      const text = attribution.text;
-      assetsByHref.set(attribution.href, typeof text === 'string' && text.trim() ? text : defaultCredit);
-    }
-  }
+  const { byHref: assetsByHref } = buildIconAssets(published);
   const skillsById = new Map(skills.items.map(item => [item.id, item]));
   const icons = {};
   for (const id of [...skillsById.keys()].sort(compareUtf8)) {
     const { key, values: { archetype, nodeType } } = skillsById.get(id);
     const src = `https://gameslantern.com/storage/sites/darktide/exporter/talents/${archetype}/${nodeType}/${key}.webp`;
-    if (assetsByHref.has(src)) icons[id] = { src, creditHref: src, creditText: assetsByHref.get(src) };
+    if (assetsByHref.has(src)) icons[id] = assetsByHref.get(src);
   }
 
   const trees = [];

@@ -24,6 +24,11 @@ export function isGamesLanternSkillImageUrl(value) {
     && !value.split('/').some(segment => segment === '.' || segment === '..');
 }
 
+export function isMediaAssetsAttachmentUrl(value) {
+  return typeof value === 'string'
+    && /^https:\/\/github\.com\/user-attachments\/assets\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
+}
+
 export function skillTreeProblem(tree, skillsById) {
   const { archetype, nodes } = tree;
   const stimmTree = archetype === 'broker' && tree.tree === 'broker_stimm_tree';
