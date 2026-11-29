@@ -375,6 +375,23 @@ p { margin: .45rem 0 1rem; }
 .weapon-family-card { display: flex; flex-direction: column; align-items: center; gap: .5rem; width: auto; padding: .75rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--surface); text-align: center; }
 .weapon-family-card:hover, .weapon-family-card:focus-visible { border-color: #c8dabf; }
 .weapon-family-card .entry-icon { width: 100%; max-width: 10rem; height: auto; aspect-ratio: 740 / 640; flex: 0 0 auto; }
+.weapon-type-tabs { display: flex; gap: .5rem; margin-block: 1rem; }
+.weapon-type-tabs a { display: inline-flex; align-items: center; min-height: 2.75rem; padding: .4rem 1.1rem; border: 1px solid var(--line); border-radius: .5rem; font-weight: 700; text-decoration: none; }
+.weapon-type-tabs a[aria-current="page"] { background: var(--surface); border-color: currentColor; }
+.weapon-type-tabs a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.weapon-group-list { list-style: none; padding: 0; display: grid; gap: .5rem; }
+.weapon-group { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.25rem; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--surface); }
+.weapon-group-family { display: flex; flex-direction: row; align-items: center; gap: .75rem; flex: 0 0 18rem; max-width: 100%; min-width: 0; text-align: start; font-weight: 700; overflow-wrap: anywhere; }
+.weapon-group-family .entry-icon { flex: 0 0 7.5rem; width: 7.5rem; height: auto; aspect-ratio: 740 / 640; }
+.weapon-group-family .entry-icon > * { grid-area: 1 / 1; }
+.weapon-group-family .entry-icon img.icon-pending { visibility: hidden; }
+.weapon-group-marks { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .35rem .9rem; flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+.weapon-group-marks li { min-width: 0; }
+@media (max-width: 760px) {
+  .weapon-group-family { flex-basis: 100%; }
+  .weapon-group-family .entry-icon { flex-basis: 5.5rem; width: 5.5rem; }
+  .weapon-group-marks { flex-basis: 100%; flex-direction: column; }
+}
 .shared-entry-list.blessing-card-list { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; }
 .blessing-card { padding: 0; }
 .blessing-card > .source-skill-link { display: flex; width: 100%; min-height: 4rem; padding: .5rem .65rem; box-sizing: border-box; }
