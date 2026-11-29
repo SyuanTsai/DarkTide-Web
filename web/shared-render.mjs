@@ -1,4 +1,4 @@
-import { sourceItemPresentation, sourceChangeValueText, sourceSkillPresentation, sourceIconPresentation, createSharedViewModel, validateAnnouncement } from './shared-view.mjs';
+import { sourceItemPresentation, sourceChangeValueText, sourceSkillPresentation, sourceIconPresentation, sourceWeaponFamilies, createSharedViewModel, validateAnnouncement } from './shared-view.mjs';
 import { formatSkillName } from './skill-presentation.mjs';
 
 export function blessingListTier(applicability) {
@@ -2552,6 +2552,52 @@ function renderSourcePage({ main, buildMeta, result, url }) {
       const family=url.searchParams.get('family');const isFamilyGrid=!url.searchParams.has('family')&&!url.searchParams.has('id');const nav=node('nav',null,isFamilyGrid?'source-data-nav weapon-family-grid':'source-data-nav');nav.setAttribute('aria-label','武器型號');
       const families = new Set(indexItems.map(item => item.family));
       const { weapons: icons } = sourceIconPresentation(domain('icon-presentation'), result.manifest.gameVersion, new Map(), families);
+      const familyData = isFamilyGrid ? sourceWeaponFamilies(domain('weapon-families'), result.manifest.gameVersion, families) : new Map();
+      if (isFamilyGrid && familyData.size) {
+        if (url.searchParams.has('mark')) return renderSourceNotFound(main, url);
+        const type = url.searchParams.get('type') === 'melee' ? 'melee' : 'ranged';
+        const tabs = node('nav', null, 'weapon-type-tabs');
+        tabs.setAttribute('aria-label', '武器類型');
+        for (const [key, label] of [['ranged', '遠程'], ['melee', '近戰']]) {
+          const tab = link(href({ type: key }), label);
+          if (key === type) tab.setAttribute('aria-current', 'page');
+          tabs.append(tab);
+        }
+        main.append(tabs);
+        const list = node('ul', null, 'weapon-group-list');
+        list.setAttribute('aria-label', type === 'ranged' ? '遠程武器' : '近戰武器');
+        const makeGroup = (f, displayName) => {
+          const row = node('li', null, 'weapon-group');
+          const familyLink = link(href({ family: f }), null, 'weapon-group-family');
+          const icon = node('span', null, 'entry-icon');
+          appendSourceIcon(icon, icons.get(f), displayName, { decorative: true });
+          familyLink.append(icon, node('span', displayName, 'weapon-group-name'));
+          const marks = node('ul', null, 'weapon-group-marks');
+          for (const item of indexItems.filter(item => item.family === f)) {
+            const mark = node('li');
+            mark.append(link(href({ id: item.id, family: item.family }), name(item)));
+            marks.append(mark);
+          }
+          row.append(familyLink, marks);
+          return row;
+        };
+        for (const f of families) {
+          const data = familyData.get(f);
+          if (data?.kind === type) list.append(makeGroup(f, data.name ?? '名稱待確認'));
+        }
+        main.append(list);
+        const unclassified = [...families].filter(f => !familyData.has(f));
+        if (unclassified.length) {
+          const section = node('section', null, 'weapon-group-unclassified');
+          section.append(node('h2', '未分類'));
+          const missing = node('ul', null, 'weapon-group-list');
+          for (const f of unclassified) missing.append(makeGroup(f, name(indexItems.find(item => item.family === f))));
+          section.append(missing);
+          main.append(section);
+        }
+        if (icons.size) main.append(link('https://darktide.gameslantern.com/', '圖示素材來源：Games Lantern', 'asset-credit'));
+        main.focus(); return;
+      }
       for (const f of families) {
         const displayName = name(indexItems.find(item => item.family === f));
         const itemLink = link(href({ family: f }), null, isFamilyGrid ? 'source-skill-link weapon-family-card' : 'source-skill-link');

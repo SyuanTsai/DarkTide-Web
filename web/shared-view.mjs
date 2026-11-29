@@ -73,6 +73,18 @@ function validatedIconMedia(icon) {
   return { ...rest, ...(isMediaAssetsAttachmentUrl(mediaSrc) ? { mediaSrc } : {}) };
 }
 
+export function sourceWeaponFamilies(document, gameVersion, families) {
+  const result = new Map();
+  if (!isObject(document) || document.schemaVersion !== '1.0.0' || document.category !== 'weapon-families'
+      || document.gameVersion !== gameVersion || !isObject(document.families)
+      || ![Object.prototype, null].includes(Object.getPrototypeOf(document.families))) return result;
+  for (const [family, row] of Object.entries(document.families)) {
+    if (!families.has(family) || !isObject(row) || !['melee', 'ranged'].includes(row.kind)
+        || !(row.name === null || (typeof row.name === 'string' && row.name.trim()))) continue;
+    result.set(family, { name: row.name === null ? null : row.name.trim(), kind: row.kind });
+  }
+  return result;
+}
 export function sourceIconPresentation(document, gameVersion, blessingsById, weaponFamilies = new Set()) {
   const blessings = new Map();
   const weapons = new Map();
