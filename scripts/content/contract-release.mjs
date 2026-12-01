@@ -546,6 +546,21 @@ export async function validateReleaseDirectory(packageRoot) {
   }
   if (rootInfo.isSymbolicLink() || !rootInfo.isDirectory()) fail('package root must be a real directory');
   const root = await realpath(absoluteRoot);
+  const versionBytes = await readSafeFile(root, 'version.json');
+  const versionDocument = parseJsonBytes(versionBytes, 'version.json');
+  if (versionDocument?.source_data === true) {
+    const { verifyStaticPackage } = await import('../../src/static/verify.mjs');
+    const artifact = await verifyStaticPackage(root);
+    const domains = artifact.source_files.filter(row => /^\/data\/[^/]+\/domains\//.test(row.path));
+    return {
+      valid: true,
+      contract: 'source-data',
+      fixtureOnly: artifact.package_kind === 'fixture',
+      releasesChecked: artifact.game_releases.length,
+      domainFilesChecked: domains.length,
+      totalDomainBytes: domains.reduce((bytes, row) => bytes + row.size_bytes, 0),
+    };
+  }
   const fixtureBytes = await readSafeFile(root, 'fixture.json').catch(error => {
     if (error && /missing file: fixture\.json/.test(error.message)) return null;
     throw error;
@@ -553,8 +568,7 @@ export async function validateReleaseDirectory(packageRoot) {
   const fixtureOnly = fixtureBytes !== null;
   if (fixtureOnly) validateFixtureMarker(parseJsonBytes(fixtureBytes, 'fixture.json'));
 
-  const versionBytes = await readSafeFile(root, 'version.json');
-  const version = validateVersion(parseJsonBytes(versionBytes, 'version.json'));
+  const version = validateVersion(versionDocument);
   const expected = new Map();
   const lowerPaths = new Set();
   addExpectedPath(expected, lowerPaths, 'version.json', { role: 'version' }, 'version.json');
@@ -647,7 +661,8 @@ async function main() {
     const packageRoot = parseArguments(process.argv.slice(2));
     const result = await validateReleaseDirectory(packageRoot);
     process.stdout.write(
-      'Shared-release contract validation passed: releases=' + result.releasesChecked
+      (result.contract === 'source-data' ? 'Source-Data' : 'Shared-release')
+      + ' contract validation passed: releases=' + result.releasesChecked
       + ' domainFiles=' + result.domainFilesChecked
       + ' bytes=' + result.totalDomainBytes
       + ' fixtureOnly=' + String(result.fixtureOnly)
@@ -661,5 +676,5 @@ async function main() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await main();
+  void main();
 }

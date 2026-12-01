@@ -2571,7 +2571,7 @@ function renderSourcePage({ main, buildMeta, result, url }) {
       const family=url.searchParams.get('family');const isFamilyGrid=!url.searchParams.has('family')&&!url.searchParams.has('id');const nav=node('nav',null,isFamilyGrid?'source-data-nav weapon-family-grid':'source-data-nav');nav.setAttribute('aria-label','武器型號');
       const families = new Set(indexItems.map(item => item.family));
       const { weapons: icons } = sourceIconPresentation(domain('icon-presentation'), result.manifest.gameVersion, new Map(), families);
-      const familyData = isFamilyGrid ? sourceWeaponFamilies(domain('weapon-families'), result.manifest.gameVersion, families) : new Map();
+      const familyData = isFamilyGrid ? sourceWeaponFamilies(domain('weapon-families') ?? domain('weapons-index'), result.manifest.gameVersion, families) : new Map();
       if (isFamilyGrid && familyData.size) {
         if (url.searchParams.has('mark')) return renderSourceNotFound(main, url);
         const type = url.searchParams.get('type') === 'melee' ? 'melee' : 'ranged';

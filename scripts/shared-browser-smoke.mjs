@@ -344,8 +344,8 @@ async function assertWeaponView(page, mark) {
   }
 }
 
-export async function runSharedBrowserSmoke(distPath, verification) {
-  if (verification.source_data === true) return runSourceBrowserSmoke(distPath, verification);
+export async function runSharedBrowserSmoke(distPath, verification, { origin } = {}) {
+  if (origin || verification.source_data === true) return runSourceBrowserSmoke(distPath, verification, { origin });
   const shared = await readVerifiedCoreDomains(distPath, verification);
   const retained = await readVerifiedRetainedTreeData(distPath, verification);
   const skill = selectSkill(shared.domains, shared.view);

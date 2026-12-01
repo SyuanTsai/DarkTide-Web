@@ -124,9 +124,9 @@ import { buildSiteData } from '../src/build/site-data.mjs';
 import { loadSourceData } from '../src/build/source-data.mjs';
 import { createSourceClient } from '../web/source-client.mjs';
 import { fileURLToPath } from 'node:url';
-// Scenario: A published and an old build serve weapon routes.
-// Purpose: Load the optional family domain only on the index.
-test('InterT60_首頁限定載入與舊版相容',async()=>{
+// Scenario: Builds with and without publication metadata serve weapon routes.
+// Purpose: Keep model classifications in the index and do not request a separate document.
+test('InterT60_分類由武器索引提供',async()=>{
  const source=await loadSourceData({directory:fileURLToPath(new URL('./fixtures/source-data',import.meta.url)),fixture:true});
  for(const published of [null,{assets:[],weapons:[],marks:[],blessings:[],variants:[]}]) {
   const bundle=buildSiteData({source,published});
@@ -134,7 +134,8 @@ test('InterT60_首頁限定載入與舊版相容',async()=>{
   const index=JSON.parse([...bundle.files].find(([p])=>p.endsWith('/domains/weapons-index.json'))[1]);
   for(const search of ['',`?family=${encodeURIComponent(index.items[0].family)}`,`?id=${encodeURIComponent(index.items[0].id)}`]) {
    const result=await client.load({pathname:'/weapons/',search});
-   assert.equal(result.domains.some(x=>x.kind==='weapon-families'),Boolean(published)&&!search);
+   assert.equal(result.domains.some(x=>x.kind==='weapon-families'),false);
+   assert.deepEqual(result.domains.find(x=>x.kind==='weapons-index').document.families, index.families);
   }
  }
 });

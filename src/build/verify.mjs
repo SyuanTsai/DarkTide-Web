@@ -1,5 +1,5 @@
 import { MAX_SOURCE_MANIFEST_BYTES } from '../../web/source-client.mjs';
-import { validateSkillShardMapping, validateSkillShardRows } from './site-data.mjs';
+import { validateSkillShardMapping, validateSkillShardRows, validateWeaponSeriesMapping } from './site-data.mjs';
 import { verifyTransport } from './transport.mjs';
 import { jsonBytes, sha256, hashNamedFiles, safeRelativePath } from '../static/common.mjs';
 import { verifyHashedModuleGraph } from '../static/module-graph.mjs';
@@ -42,7 +42,12 @@ export function verifySourceStaticFiles(files, version, { transportOptions } = {
     if (!bytes) fail('missing source manifest');
     const manifest = JSON.parse(bytes), local = new Map();
     for (const [name, value] of files) if (name.startsWith(prefix)) local.set(name.slice(prefix.length), value);
-    verifyTransport(manifest, local, v, c, transportOptions);
+    const sourceBytes = verifyTransport(manifest, local, v, c, transportOptions);
+    if (c === 'weapons') {
+      const pointer = version.game_releases.find(row => row.game_version === v);
+      const { files: rows } = JSON.parse(files.get(pointer.manifest_path.slice(1)));
+      validateWeaponSeriesMapping(rows, relativePath => JSON.parse(files.get(`data/${pointer.data_revision}/${relativePath}`)), JSON.parse(sourceBytes));
+    }
     for (const name of [manifestName, ...manifest.parts.map(p => prefix + p.path), ...(files.has(`${prefix}${c}.json`) ? [`${prefix}${c}.json`] : [])]) { used.add(name); identity.set(name,files.get(name)); }
   }
   const assets=new Map([...files].filter(([name])=>name.startsWith('assets/')));

@@ -1,4 +1,5 @@
 // Direct Source-Data consumer. Retained W02 clients remain available separately.
+import { WEAPONS_INDEX_PATH, assertWeaponSeriesItems, weaponSeriesIndex } from './source-weapon-series.mjs';
 export const MAX_SOURCE_MANIFEST_BYTES = 512 * 1024;
 const hash = async bytes => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
 const jsonBytes = value => new TextEncoder().encode(JSON.stringify(value, null, 2) + '\n');
@@ -70,10 +71,22 @@ export function createSourceClient({ build, fetchImpl = globalThis.fetch.bind(gl
     };
     const kind = pathname.split('/')[1];
     const query=new URLSearchParams(search);
-    const kinds = {skills:['skills-index','terms','term-rules','skill-presentation'],terms:['terms','term-rules'],weapons:['weapons-index','icon-presentation',...(query.has('family')||query.has('id')?['blessings-index']:['weapon-families'])],blessings:['blessings-index','icon-presentation'],'game-changes':['game-changes'],announcements:['announcements']}[kind] ?? [];
+    const kinds = {skills:['skills-index','terms','term-rules','skill-presentation'],terms:['terms','term-rules'],weapons:['weapons-index','icon-presentation',...(query.has('family')||query.has('id')?['blessings-index']:[])],blessings:['blessings-index','icon-presentation'],'game-changes':['game-changes'],announcements:['announcements']}[kind] ?? [];
     for(const name of kinds)await load(manifest.files.find(f=>f.kind===name));
+    const weaponIndex = kind === 'weapons' ? selected.get(WEAPONS_INDEX_PATH)?.document : null;
+    if (weaponIndex?.schemaVersion === '1.0.0') {
+      release.weaponSeriesMapping ??= weaponSeriesIndex(manifest.files, weaponIndex, requested);
+      const { rows, byId, byModel, byPath } = release.weaponSeriesMapping;
+      const item = query.has('id') ? byId.get(query.get('id')) : byModel.get(query.get('family'));
+      if (item) {
+        const document = await load(rows.get(item.path));
+        assertWeaponSeriesItems(document, byPath.get(item.path), requested);
+      }
+    } else if (kind === 'weapons' && !query.has('id') && !query.has('family')) {
+      await load(manifest.files.find(row => row.kind === 'weapon-families'));
+    }
     const shardKind = { skills: 'skill', weapons: 'weapon-family', blessings: 'blessing' }[kind];
-    if (shardKind) {
+    if (shardKind && weaponIndex?.schemaVersion !== '1.0.0') {
       const index=selected.get(`domains/${kind}-index.json`)?.document;
       let skillRows;
       if (kind === 'skills') {

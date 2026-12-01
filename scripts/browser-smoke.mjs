@@ -6,7 +6,6 @@ import { chromium } from 'playwright';
 import { createStaticServer } from './serve.mjs';
 import { verifyStaticPackage } from '../src/static/verify.mjs';
 import { runSharedBrowserSmoke } from './shared-browser-smoke.mjs';
-import { runSourceBrowserSmoke } from './source-browser-smoke.mjs';
 
 const REQUIRED_KINDS = ['skill', 'mechanics', 'weapon', 'mark', 'blessing', 'variant'];
 const LIST_PAGES = [
@@ -530,10 +529,8 @@ async function closeServer(server) {
 async function run(distArgument, origin) {
   const distPath = path.resolve(distArgument);
   const verification = await verifyStaticPackage(distPath);
-  if (origin || verification.source_data === true) return runSourceBrowserSmoke(distPath, verification, { origin });
-  if (typeof verification.shared_data_revision === 'string') {
-    await runSharedBrowserSmoke(distPath, verification);
-    return;
+  if (origin || verification.source_data === true || typeof verification.shared_data_revision === 'string') {
+    return runSharedBrowserSmoke(distPath, verification, { origin });
   }
   const { catalog, details, representatives, hasGamesLanternAsset, talentTrees } =
     await readVerifiedData(distPath, verification);
