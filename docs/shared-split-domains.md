@@ -22,9 +22,11 @@ List indexes contain the main Source records, release-compatibility records, and
 | Weapon family or mark | weapons index, one family shard, blessings index |
 | Blessing list | blessings index |
 | Blessing detail | blessings index, one blessing shard, weapons index |
-| Skills | skills and terms |
+| Skills (W-era shared release) | skills and terms |
+| Skills list or tree (Source-Data) | skills index, terms, term-rules, skill-presentation |
+| Skill detail (Source-Data) | skills index, terms, term-rules, skill-presentation, one skill shard |
 
-Every file remains limited to 16 MiB and every selected route remains limited to 24 MiB, including its manifest bytes. Historical legacy manifests keep their existing loading and rendering behavior.
+Every domain file remains limited to 16 MiB. W-era shared releases also limit each selected route to 24 MiB, including its manifest bytes. Historical legacy manifests keep their existing loading and rendering behavior.
 
 The blessing index keeps every tier option in its original position but projects non-list tiers to their tier number. For each list tier it retains only the full zh-TW official reference, keeping other locale entries as positional projections; detail shards retain the full presentations.
 

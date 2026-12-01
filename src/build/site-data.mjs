@@ -1,10 +1,11 @@
+import { isDeepStrictEqual } from 'node:util';
 import { createTransport, verifyTransport, MAX_SOURCE_CATEGORY_BYTES, MAX_SOURCE_VERSION_BYTES } from './transport.mjs';
 import { jsonBytes, sha256, safeRelativePath, compareUtf8 } from '../static/common.mjs';
 import { buildGameChangesDomain } from './game-changes.mjs';
 import { buildSkillPresentation } from './skill-presentation.mjs';
 import { buildWeaponFamilies } from './weapon-families.mjs';
 import { buildIconPresentation } from './icon-presentation.mjs';
-import { isSourceDomainPath } from '../../web/source-client.mjs';
+import { isSourceDomainPath, MAX_SOURCE_MANIFEST_BYTES } from '../../web/source-client.mjs';
 // Same per-file limit as scripts/content/contract-release.mjs (MAX_DOMAIN_BYTES).
 export const MAX_DOMAIN_BYTES = 16 * 1024 * 1024;
 export function validateTermRules(sidecar) {
@@ -22,6 +23,64 @@ export function boundedShardPaths(category, values, hash = value => sha256(Buffe
     owners.set(path, value); paths.set(value, path);
   }
   return paths;
+}
+
+export function validateSkillShardRows(rows) {
+  const indexPath = 'domains/skills-index.json';
+  if (rows.filter(row => row.kind === 'skills-index').length !== 1) throw new Error('Expected one skills-index domain');
+  for (const row of rows) {
+    const shardPath = /^domains\/skills\/[A-Za-z0-9._-]{0,40}-[a-f0-9]{16}\.json$/.test(row.path);
+    if (row.kind === 'skills' || row.path === 'domains/skills.json'
+        || (row.kind === 'skills-index') !== (row.path === indexPath)
+        || (row.kind === 'skill' ? !shardPath : row.path.startsWith('domains/skills/'))
+        || ((row.kind === 'skills-index' || row.kind === 'skill') && row.dependencies?.length !== 0)) {
+      throw new Error('Invalid skill domain descriptor: ' + row.path);
+    }
+  }
+}
+
+export function projectSkillIndexItem(item, path) {
+  const { archetype, tree, nodeType } = item.values ?? {};
+  const { effect, effectOrigin } = item.explanation ?? {};
+  return {
+    id: item.id,
+    ...(item.key === undefined ? {} : { key: item.key }),
+    name: item.name,
+    official: { zh: item.official?.zh ?? null },
+    explanation: { effect: effect ?? null, ...(effectOrigin === undefined ? {} : { effectOrigin }) },
+    values: {
+      ...(archetype === undefined ? {} : { archetype }),
+      ...(tree === undefined ? {} : { tree }),
+      ...(nodeType === undefined ? {} : { nodeType }),
+    },
+    path,
+  };
+}
+
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+export function validateSkillShardMapping(rows, readDomain) {
+  const index = readDomain('domains/skills-index.json');
+  if (!Array.isArray(index?.items)) throw new Error('Invalid skill shard index items');
+  const ids = new Set();
+  const shards = new Set(rows.filter(row => row.kind === 'skill').map(row => row.path));
+  for (const item of index.items) {
+    const { id, path } = item ?? {};
+    if (typeof id !== 'string' || !id || ids.has(id)) throw new Error('Invalid skill shard index ID: ' + id);
+    ids.add(id);
+    if (!shards.delete(path) || boundedShardPaths('skills', [id]).get(id) !== path) {
+      throw new Error('Invalid skill shard path for ' + id + ': ' + path);
+    }
+    const shard = readDomain(path);
+    const skill = Array.isArray(shard?.items) && shard.items.length === 1 ? shard.items[0] : null;
+    if (skill?.id !== id || !isObject(skill.name) || !isObject(skill.values)) {
+      throw new Error('Invalid skill shard contents for ' + id + ': ' + path);
+    }
+    if (!isDeepStrictEqual(item, projectSkillIndexItem(skill, path))) {
+      throw new Error('Invalid skill shard index projection for ' + id + ': ' + path);
+    }
+  }
+  if (shards.size) throw new Error('Invalid skill shard: unreferenced path ' + shards.values().next().value);
 }
 
 export function weaponFamilyPaths(families, hash) {
@@ -49,7 +108,16 @@ export function buildSiteData({ source, announcements = null, frozen = {}, termR
       if (domains.has(path)) throw new Error(`duplicate domain path ${path}`);
       domains.set(path, bytes); rows.push({ kind, path, sizeBytes: bytes.length, sha256: sha256(bytes), dependencies });
     };
-    for (const category of ['skills', 'terms']) add(category, `domains/${category}.json`, data[category]);
+    add('terms', 'domains/terms.json', data.terms);
+    const skillPaths = boundedShardPaths('skills', data.skills.items.map(item => item.id));
+    const skillIndex = data.skills.items.map(item => {
+      const path = skillPaths.get(item.id);
+      add('skill', path, { ...data.skills, items: [item] });
+      return projectSkillIndexItem(item, path);
+    });
+    add('skills-index', 'domains/skills-index.json', {
+      gameVersion, category: 'skills-index', schemaVersion: data.skills.schemaVersion, items: skillIndex,
+    });
     const layouts = layoutsByVersion[gameVersion];
     if ((published || layouts?.gameVersion === gameVersion) && data.skills) {
       const { document, warnings } = buildSkillPresentation({ published, skills: data.skills, gameVersion, layouts });
@@ -82,11 +150,11 @@ export function buildSiteData({ source, announcements = null, frozen = {}, termR
     const changes = buildGameChangesDomain({ versions: source.current.versions, dataByVersion: source.dataByVersion, gameVersion, frozen: frozen[gameVersion] });
     if (changes) add('game-changes', 'domains/game-changes.json', changes);
     rows.sort((a, b) => compareUtf8(a.path, b.path));
-    const material = { schemaVersion: '3.0.0', gameVersion, source: { repository: 'SyuanTsai/DarkTide-Source-Data', commit: source.commit, dataSchemaVersion: data.skills.schemaVersion, textBatch: data.skills.textBatch }, files: rows };
+    const material = { schemaVersion: '3.1.0', gameVersion, source: { repository: 'SyuanTsai/DarkTide-Source-Data', commit: source.commit, dataSchemaVersion: data.skills.schemaVersion, textBatch: data.skills.textBatch }, files: rows };
     const dataRevision = sha256(jsonBytes(material));
     const manifest = { ...material, dataRevision };
     const manifestBytes = jsonBytes(manifest);
-    if (manifestBytes.length > 256 * 1024) throw new Error('Source manifest exceeds the browser 256 KiB limit');
+    if (manifestBytes.length > MAX_SOURCE_MANIFEST_BYTES) throw new Error('Source manifest exceeds the browser limit of ' + MAX_SOURCE_MANIFEST_BYTES + ' bytes');
     const prefix = `data/${dataRevision}/`;
     for (const [name, bytes] of domains) files.set(prefix + name, bytes);
     files.set(prefix + 'manifest.json', manifestBytes);

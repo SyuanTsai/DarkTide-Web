@@ -22,7 +22,9 @@ export async function buildSourceSite({ root, sourceData, sourceDataCommit, site
   for(const version of source.current.versions) {
     const bytes = await readFile(path.join(root,'content/history',version,'game-changes.json')).catch(error=>error.code==='ENOENT'?null:Promise.reject(error));
     if(bytes)frozen[version]=JSON.parse(bytes);
-    layoutsByVersion[version] = await loadTalentLayouts(path.join(root, 'content/reference/talent-layouts', `${version}.json`));
+    const layoutFile = version + '.json';
+    layoutsByVersion[version] = await loadTalentLayouts(path.join(root, 'content/reference/talent-layouts', layoutFile))
+      ?? (fixture ? await loadTalentLayouts(path.join(root, 'test/fixtures/talent-layouts', layoutFile)) : null);
   }
   const termRules = validateTermRules(JSON.parse(await readFile(path.join(root, 'content/reference/term-rules/v1.json'))));
   const publishedBytes = await readFile(path.join(root,'content/published/content.json')).catch(error=>error.code==='ENOENT'?null:Promise.reject(error));

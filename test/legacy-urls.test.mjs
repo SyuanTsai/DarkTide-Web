@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { resolveLegacyUrl, applyLegacyUrl } from '../web/legacy-urls.mjs';
-import { generateLegacyUrls } from '../scripts/generate-legacy-urls.mjs';
+import { generateLegacyUrls, readOnlineSkills } from '../scripts/generate-legacy-urls.mjs';
 import runtimeMap from '../web/legacy-url-map.mjs';
 import { renderSharedPage } from '../web/shared-render.mjs';
 import { createSourceClient } from '../web/source-client.mjs';
@@ -136,6 +138,7 @@ test('UnitT30_留存技能逐筆核對與所有無對應網址顯示找不到', 
 // Purpose: Prevent a broken detail link from exposing an unfiltered list.
 test('UnitT40_不存在的詳情明確找不到且不呈現列表', async () => {
   const domains = await readJson('./fixtures/legacy-url-details.json');
+  domains.push({ kind: 'skills-index', document: { items: domains.find(row => row.kind === 'skills').document.items.map(({ id }) => ({ id })) } });
   for (const path of ['/skills/?id=darktide:skill:psyker:no-such-old-id', '/skills/?id=', '/skills/arbites/no-such-skill/', '/blessings/no-such-blessing/', '/weapons/no-such-weapon/', '/blessings/?id=missing', '/weapons/?id=missing']) {
     const page = render(path, domains);
     assert.match(page.textContent, /找不到/, path);
@@ -308,4 +311,29 @@ test('UnitT95_不相容變體找不到且可用參數與錨點保留', () => {
   assert.equal(resolveLegacyUrl(url('/skills/?id=constructor'), map).status, 'not-found');
   const wrongDomain = url(examples[0][0]); wrongDomain.pathname = '/blessings/';
   assert.equal(resolveLegacyUrl(wrongDomain, map).status, 'not-found');
+});
+
+// Scenario: The offline snapshot stores its index and skill shards in manifest-relative paths.
+// Purpose: Reassemble full skills in index order and reject shard bytes that differ from their pins.
+test('UnitT95_generator_reads_and_verifies_the_split_online_snapshot', async t => {
+  const source = await loadSourceData({ directory: fileURLToPath(new URL('./fixtures/source-data/', import.meta.url)), fixture: true });
+  const skills = source.dataByVersion[source.current.gameVersion].skills;
+  skills.items.reverse();
+  const { files, current } = buildSiteData({ source });
+  const manifest = JSON.parse(files.get(current.manifest_path.slice(1)));
+  const snapshot = await mkdtemp(join(tmpdir(), 'skill-snapshot-'));
+  t.after(() => rm(snapshot, { recursive: true, force: true }));
+  const rows = manifest.files.filter(row => ['skills-index', 'skill'].includes(row.kind));
+  for (const row of rows) {
+    const filename = join(snapshot, row.path);
+    await mkdir(dirname(filename), { recursive: true });
+    await writeFile(filename, files.get('data/' + current.data_revision + '/' + row.path));
+  }
+  assert.deepEqual((await readOnlineSkills(snapshot, manifest)).value, skills);
+  const shard = rows.find(row => row.kind === 'skill');
+  const filename = join(snapshot, shard.path);
+  const bytes = await readFile(filename);
+  bytes[0] ^= 1;
+  await writeFile(filename, bytes);
+  await assert.rejects(readOnlineSkills(snapshot, manifest), /Online snapshot pins do not match/);
 });

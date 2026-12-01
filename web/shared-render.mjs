@@ -2344,6 +2344,36 @@ function appendSourceIcon(container, icon, name, { talentNode = false, start = f
   container.append(image);
 }
 
+function appendSourceSkillEffect(parent, item) {
+  // official.zh keeps unresolved {param:%s} templates; explanation.effect is the resolved text the detail page shows.
+  const explained = typeof item.explanation?.effect === 'string' && item.explanation.effect;
+  const effect = explained ? item.explanation.effect : item.official.zh;
+  // Same provenance rule as sourceItemPresentation (shared-view.mjs) so the tree matches the detail page.
+  const unofficial = explained && (item.explanation.effectOrigin ?? (item.official.zh === null ? 'unofficial-translation' : 'official')) === 'unofficial-translation';
+  if (unofficial) {
+    const badge = node('span', '非官方翻譯', 'source-effect-origin');
+    badge.dataset.effectOrigin = 'unofficial-translation';
+    parent.append(badge);
+  }
+  parent.append(node('p', effect || '此技能尚無繁體中文效果說明。'));
+  if (unofficial) parent.append(node('p', '遊戲沒有提供繁體中文官方文字，此段由 AI 翻譯，僅供參考。', 'shared-muted'));
+}
+
+function renderSourceSkillListEntry(parent, item, { icons, nameValues }, href) {
+  const name = formatSkillName(item.name.zh || '名稱待確認', nameValues.get(item.id));
+  const entry = node('article', null, 'shared-entry');
+  entry.dataset.itemId = item.id;
+  const itemLink = link(href({ id: item.id }), null, 'source-skill-link');
+  const icon = node('span', null, 'entry-icon');
+  appendSourceIcon(icon, icons.get(item.id), name);
+  itemLink.append(icon, node('span', name));
+  const heading = node('h2');
+  heading.append(itemLink);
+  entry.append(heading);
+  appendSourceSkillEffect(entry, item);
+  parent.append(entry);
+}
+
 function renderSourceTalentTree(main, tree, skillsById, { icons, nameValues }, href, listHref) {
   const layoutCredit = tree.layoutSource
     ? `天賦樹版面取自 ${tree.layoutGameVersion} 遊戲原始碼。`
@@ -2411,18 +2441,7 @@ function renderSourceTalentTree(main, tree, skillsById, { icons, nameValues }, h
       selectedButton = button;
       detail.replaceChildren(node('h2', name));
       if (item) {
-        // official.zh keeps unresolved {param:%s} templates; explanation.effect is the resolved text the detail page shows.
-        const explained = typeof item.explanation?.effect === 'string' && item.explanation.effect;
-        const effect = explained ? item.explanation.effect : item.official.zh;
-        // Same provenance rule as sourceItemPresentation (shared-view.mjs) so the tree matches the detail page.
-        const unofficial = explained && (item.explanation.effectOrigin ?? (item.official.zh === null ? 'unofficial-translation' : 'official')) === 'unofficial-translation';
-        if (unofficial) {
-          const badge = node('span', '非官方翻譯', 'source-effect-origin');
-          badge.dataset.effectOrigin = 'unofficial-translation';
-          detail.append(badge);
-        }
-        detail.append(node('p', effect || '此技能尚無繁體中文效果說明。'));
-        if (unofficial) detail.append(node('p', '遊戲沒有提供繁體中文官方文字，此段由 AI 翻譯，僅供參考。', 'shared-muted'));
+        appendSourceSkillEffect(detail, item);
         detail.append(link(href({ id: item.id }), '開啟技能詳情'));
       }
       if (window.matchMedia('(max-width: 900px)').matches) {
@@ -2540,7 +2559,7 @@ function renderSourcePage({ main, buildMeta, result, url }) {
     if (url.pathname !== `/${route}/` && url.pathname !== `/${route}`) return renderSourceNotFound(main, url);
     const labels={skills:'技能／天賦',weapons:'武器',blessings:'祝福',terms:'術語'};main.append(node('h1',labels[route]));
     const indexItems = domain(`${route}-index`)?.items ?? [];
-    let items = route==='weapons' ? result.domains.filter(d=>d.kind==='weapon-family').flatMap(d=>d.document.items) : route==='blessings' ? result.domains.filter(d=>d.kind==='blessing').flatMap(d=>d.document.items) : domain(route)?.items ?? [];
+    let items = route==='weapons' ? result.domains.filter(d=>d.kind==='weapon-family').flatMap(d=>d.document.items) : route==='blessings' ? result.domains.filter(d=>d.kind==='blessing').flatMap(d=>d.document.items) : route==='skills' ? indexItems : domain(route)?.items ?? [];
     const id = url.searchParams.get('id');
     if (url.searchParams.has('id')) {
       if (!id || !items.some(i => i.id === id)) return renderSourceNotFound(main, url);
@@ -2619,10 +2638,9 @@ function renderSourcePage({ main, buildMeta, result, url }) {
       }
       if (!items.length) return renderSourceNotFound(main, url);
     }
-    let skillPresentation;
     if(route==='skills') {
       const skillsById = new Map(items.map(item => [item.id, item]));
-      skillPresentation = sourceSkillPresentation(domain('skill-presentation'), result.manifest.gameVersion, skillsById);
+      const skillPresentation = sourceSkillPresentation(domain('skill-presentation'), result.manifest.gameVersion, skillsById);
       const nav=node('nav',null,'source-data-nav');nav.setAttribute('aria-label','職業與天賦樹');
       for (const key of new Set(items.map(i => `${i.values.archetype}\0${i.values.tree}`))) {
         const [archetype, tree] = key.split('\0');
@@ -2643,6 +2661,21 @@ function renderSourcePage({ main, buildMeta, result, url }) {
       }
       if (archetype !== null) items = items.filter(i => i.values.archetype === archetype);
       if (tree !== null) items = items.filter(i => i.values.tree === tree);
+      if (id) {
+        const shard = domain('skill');
+        const item = shard?.items.find(item => item.id === id);
+        if (!item || !items.some(row => row.id === id)) return renderSourceNotFound(main, url);
+        renderSourceItem(main, item, shard.schemaVersion, null, skillPresentation.icons, skillPresentation.nameValues.get(id));
+      } else {
+        for (const item of items) renderSourceSkillListEntry(main, item, skillPresentation, href);
+        if (items.some(item => skillPresentation.icons.has(item.id))) {
+          main.append(link('https://darktide.gameslantern.com/', '圖示素材來源：Games Lantern', 'asset-credit'));
+        }
+        if (!items.length) main.append(node('p', '目前沒有可顯示的資料。'));
+      }
+      setMetadata(labels[route], '繁體中文遊戲資料', url);
+      main.focus();
+      return;
     }
     if(route==='terms') {
       const rules = domain('term-rules')?.rules?.rules ?? [];
@@ -2673,26 +2706,15 @@ function renderSourcePage({ main, buildMeta, result, url }) {
       return;
     }
     for (const item of items) {
-      const nameValues = skillPresentation?.nameValues.get(item.id);
       if (!id) {
-        const displayName = formatSkillName(item.name.zh || '名稱待確認', nameValues);
-        const itemLink = link(href({ id: item.id, ...(item.values.family ? { family: item.values.family } : {}) }), displayName);
-        if (skillPresentation) {
-          itemLink.className = 'source-skill-link';
-          const icon = node('span', null, 'entry-icon');
-          appendSourceIcon(icon, skillPresentation.icons.get(item.id), displayName);
-          itemLink.replaceChildren(icon, node('span', displayName));
-        }
-        main.append(itemLink);
+        const displayName = formatSkillName(item.name.zh || '名稱待確認');
+        main.append(link(href({ id: item.id, ...(item.values.family ? { family: item.values.family } : {}) }), displayName));
       }
-      const document = route === 'skills' ? domain('skills') : result.domains.find(d => d.document.items?.includes(item))?.document;
+      const document = result.domains.find(d => d.document.items?.includes(item))?.document;
       renderSourceItem(main, item, document?.schemaVersion, route === 'weapons' ? {
         family: indexItems, blessings: domain('blessings-index')?.items ?? [], href,
         blessingHref: id => `/blessings/?${new URLSearchParams({ id, ...(version ? { version } : {}) })}`,
-      } : null, id ? skillPresentation?.icons : null, nameValues);
-    }
-    if (!id && skillPresentation && items.some(item => skillPresentation.icons.has(item.id))) {
-      main.append(link('https://darktide.gameslantern.com/', '圖示素材來源：Games Lantern', 'asset-credit'));
+      } : null);
     }
     if(!items.length)main.append(node('p','目前沒有可顯示的資料。'));
   } else {

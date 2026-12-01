@@ -1,7 +1,25 @@
 // Direct Source-Data consumer. Retained W02 clients remain available separately.
+export const MAX_SOURCE_MANIFEST_BYTES = 512 * 1024;
 const hash = async bytes => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
 const jsonBytes = value => new TextEncoder().encode(JSON.stringify(value, null, 2) + '\n');
 export const isSourceDomainPath = path => typeof path === 'string' && /^domains\/[A-Za-z0-9_./-]+\.json$/.test(path) && !path.split('/').some(segment => !segment || segment === '.' || segment === '..');
+function skillShardRows(files, index) {
+  if (!Array.isArray(index?.items)) throw new Error('Invalid index shard');
+  const rows = new Map(files.filter(row => row.kind === 'skill').map(row => [row.path, row]));
+  const ids = new Set();
+  const paths = new Set();
+  for (const item of index.items) {
+    const { id, path } = item ?? {};
+    if (typeof id !== 'string' || !id || ids.has(id) || paths.has(path) || !rows.has(path)) {
+      throw new Error('Invalid index shard');
+    }
+    ids.add(id);
+    paths.add(path);
+  }
+  if (paths.size !== rows.size) throw new Error('Invalid index shard');
+  return rows;
+}
+
 export function createSourceClient({ build, fetchImpl = globalThis.fetch.bind(globalThis) }) {
   const cache = new Map();
   const read = async (path, expected, limit) => {
@@ -21,9 +39,9 @@ export function createSourceClient({ build, fetchImpl = globalThis.fetch.bind(gl
     if (!pointer) throw new Error('Unknown source data version');
     if (force) cache.delete(requested);
     if (!cache.has(requested)) cache.set(requested, (async () => {
-      const { value: manifest } = await read(pointer.manifest_path, pointer.manifest_sha256, 256 * 1024);
+      const { value: manifest } = await read(pointer.manifest_path, pointer.manifest_sha256, MAX_SOURCE_MANIFEST_BYTES);
       const { dataRevision, ...material } = manifest;
-      if (manifest.schemaVersion !== '3.0.0' || dataRevision !== pointer.data_revision || manifest.gameVersion !== requested || await hash(jsonBytes(material)) !== dataRevision) throw new Error('Invalid source manifest');
+      if (manifest.schemaVersion !== '3.1.0' || dataRevision !== pointer.data_revision || manifest.gameVersion !== requested || await hash(jsonBytes(material)) !== dataRevision) throw new Error('Invalid source manifest');
       const paths = new Set();
       for (const file of manifest.files) {
         if (!isSourceDomainPath(file.path) || paths.has(file.path) || !Number.isSafeInteger(file.sizeBytes) || file.sizeBytes < 1 || file.sizeBytes > 16 * 1024 * 1024) throw new Error('Invalid source domain descriptor');
@@ -31,7 +49,8 @@ export function createSourceClient({ build, fetchImpl = globalThis.fetch.bind(gl
       }
       return { manifest, loaded: new Map() };
     })().catch(error=>{cache.delete(requested);throw error;}));
-    const { manifest, loaded } = await cache.get(requested);
+    const release = await cache.get(requested);
+    const { manifest, loaded } = release;
     const selected = new Map();
     const load = async file => {
       if (!file) return null;
@@ -43,20 +62,35 @@ export function createSourceClient({ build, fetchImpl = globalThis.fetch.bind(gl
       })().catch(error=>{loaded.delete(file.path);throw error;}));
       const document=await loaded.get(file.path);selected.set(file.path,{kind:file.kind,document});
       for(const dependency of file.dependencies ?? []) {
-        const row=manifest.files.find(f=>f.path===dependency);if(!row)throw new Error('Missing source dependency');await load(row);
+        const row=manifest.files.find(f=>f.path===dependency);if(!row)throw new Error('Missing source dependency');
+        if (row.kind === 'skill') throw new Error('Invalid index shard');
+        await load(row);
       }
       return document;
     };
     const kind = pathname.split('/')[1];
     const query=new URLSearchParams(search);
-    const kinds = {skills:['skills','terms','term-rules','skill-presentation'],terms:['terms','term-rules'],weapons:['weapons-index','icon-presentation',...(query.has('family')||query.has('id')?['blessings-index']:['weapon-families'])],blessings:['blessings-index','icon-presentation'],'game-changes':['game-changes'],announcements:['announcements']}[kind] ?? [];
+    const kinds = {skills:['skills-index','terms','term-rules','skill-presentation'],terms:['terms','term-rules'],weapons:['weapons-index','icon-presentation',...(query.has('family')||query.has('id')?['blessings-index']:['weapon-families'])],blessings:['blessings-index','icon-presentation'],'game-changes':['game-changes'],announcements:['announcements']}[kind] ?? [];
     for(const name of kinds)await load(manifest.files.find(f=>f.kind===name));
-    if(kind==='weapons'||kind==='blessings') {
+    const shardKind = { skills: 'skill', weapons: 'weapon-family', blessings: 'blessing' }[kind];
+    if (shardKind) {
       const index=selected.get(`domains/${kind}-index.json`)?.document;
+      let skillRows;
+      if (kind === 'skills') {
+        release.skillShardMapping ??= Promise.resolve().then(() => skillShardRows(manifest.files, index));
+        skillRows = await release.skillShardMapping;
+      }
       const items=(index?.items ?? []).filter(item=>query.has('id')
         ? item.id===query.get('id')
         : kind==='weapons'&&query.has('family')&&item.family===query.get('family'));
-      for(const item of items) { const row=manifest.files.find(f=>f.path===item.path);if(!row||row.kind!==(kind==='weapons'?'weapon-family':'blessing'))throw new Error('Invalid index shard');await load(row); }
+      for (const item of items) {
+        const row = skillRows ? skillRows.get(item.path) : manifest.files.find(f => f.path === item.path);
+        if (!row || row.kind !== shardKind) throw new Error('Invalid index shard');
+        const document = await load(row);
+        if (kind === 'skills' && (!Array.isArray(document?.items) || document.items.length !== 1 || document.items[0]?.id !== query.get('id'))) {
+          throw new Error('Invalid index shard');
+        }
+      }
     }
     return { status:'ready',sourceData:true,pointer,manifest,domains:[...selected.values()],versions:build.game_releases,fixtureOnly:build.package_kind==='fixture' };
   } };

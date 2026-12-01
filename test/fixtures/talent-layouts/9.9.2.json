@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "1.0.0",
+  "gameVersion": "9.9.2",
+  "source": {
+    "repository": "Aussiemon/Darktide-Source-Code",
+    "commit": "0000000000000000000000000000000000000000",
+    "files": [
+      {
+        "path": "scripts/fixture.lua",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    ]
+  },
+  "trees": [
+    {
+      "archetype": "veteran",
+      "tree": "veteran_tree",
+      "version": 1,
+      "backgroundHeight": 200,
+      "nodes": [
+        {
+          "nodeId": "start",
+          "type": "start",
+          "x": 40,
+          "y": 40,
+          "talent": null,
+          "children": ["fixture_d"]
+        },
+        {
+          "nodeId": "fixture_d",
+          "type": "keystone",
+          "x": 40,
+          "y": 120,
+          "talent": "fixture_d",
+          "children": []
+        }
+      ]
+    }
+  ]
+}
