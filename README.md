@@ -94,7 +94,7 @@ npm run smoke:browser
 
 指定 commit 必須等於 checkout 的 HEAD。若來源含 `pipeline/validate.mjs`，先執行它，再驗證 Web 所需欄位、唯一 ID、版本及四類檔案。驗證失敗不寫入新 dist；既有成功產物保留。沒有 `data/current.json` 的過渡版本無法部署。舊 W08／W09 compose、overlay、proposal 與 handoff 入口已移除。
 
-每個版本各有 `/data/<dataRevision>/manifest.json`，schemaVersion 為 `3.0.0`。manifest 保留 `gameVersion`、`dataRevision`、`files[]`（kind、path、sizeBytes、sha256、dependencies），來源為 `source: {repository: "SyuanTsai/DarkTide-Source-Data", commit, dataSchemaVersion, textBatch}`。`dataRevision` 是不含自身欄位之 manifest 的兩格縮排 JSON 加 LF 的 SHA-256。`/version.json` schema_version 為 3，保留 game_releases 指標位置；每筆包含 game_version、data_revision、manifest_path、manifest_sha256，無 W02／W09 content version 或 receipt。分檔完整保留 Source-Data item；index 只存 id、name、family／mark、path。武器依 family、祝福每筆一個 shard，單檔上限為 `16 * 1024 * 1024`。
+每個版本各有 `/data/<dataRevision>/manifest.json`，schemaVersion 為 `3.1.0`。manifest 保留 `gameVersion`、`dataRevision`、`files[]`（kind、path、sizeBytes、sha256、dependencies），來源為 `source: {repository: "SyuanTsai/DarkTide-Source-Data", commit, dataSchemaVersion, textBatch}`。`dataRevision` 是不含自身欄位之 manifest 的兩格縮排 JSON 加 LF 的 SHA-256。`/version.json` schema_version 為 3，保留 game_releases 指標位置；每筆包含 game_version、data_revision、manifest_path、manifest_sha256，無 W02／W09 content version 或 receipt。武器依 family 分檔，每個祝福和技能各有一個分檔，完整保留各筆 Source-Data item。技能清單與天賦樹使用 `domains/skills-index.json`，技能詳情再載入 `domains/skills/` 下的單一分檔。`domains/skills.json` 已移除。瀏覽器擴充功能讀取 `/source-data/`，原始資料 transport 保持不變。每個 Web domain 檔案上限為 16 MiB，manifest 檔案上限為 512 KiB。
 
 給 WP6 外掛的固定路徑契約：
 

@@ -530,8 +530,8 @@ async function closeServer(server) {
 async function run(distArgument, origin) {
   const distPath = path.resolve(distArgument);
   const verification = await verifyStaticPackage(distPath);
-  if (origin) return runSourceBrowserSmoke(distPath, verification, { origin });
-  if (verification.source_data === true || typeof verification.shared_data_revision === 'string') {
+  if (origin || verification.source_data === true) return runSourceBrowserSmoke(distPath, verification, { origin });
+  if (typeof verification.shared_data_revision === 'string') {
     await runSharedBrowserSmoke(distPath, verification);
     return;
   }

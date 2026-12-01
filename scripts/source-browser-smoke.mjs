@@ -22,11 +22,86 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
     const goto=async route=>{await page.goto(origin+route);await page.locator('#main h1').waitFor();assert.doesNotMatch(await page.locator('#main').innerText(),/資料驗證失敗|共享資料未能通過/);};
     const versionResponse=await page.request.get(origin+'/version.json');const version=await versionResponse.json();
     assert.equal(version.build_id,verification.build_id);
+    const skillRequests = [];
+    page.on('request', request => {
+      const { pathname } = new URL(request.url());
+      if (/^\/data\/[^/]+\/domains\/skills(?:\/|\.json$)/.test(pathname)) skillRequests.push(pathname);
+    });
+    let testedTrees = 0;
     for(const pointer of version.game_releases){
       const manifest=await(await page.request.get(origin+pointer.manifest_path)).json();
       assert.equal(manifest.gameVersion,pointer.game_version);
-      await goto(`/skills/?version=${pointer.game_version}`);
-      assert.ok(await page.locator('[data-item-id]').count());
+      assert.equal(manifest.schemaVersion, '3.1.0');
+      const prefix = '/data/' + manifest.dataRevision + '/';
+      const skillIndex = await (await page.request.get(origin + prefix + 'domains/skills-index.json')).json();
+      const presentationFile = manifest.files.find(row => row.kind === 'skill-presentation');
+      const presentation = presentationFile && await (await page.request.get(origin + prefix + presentationFile.path)).json();
+      const params = { version: pointer.game_version };
+      const skillsRoute = query => '/skills/?' + new URLSearchParams({ ...query, ...params });
+      const entries = page.locator('#main .shared-entry[data-item-id]');
+      skillRequests.length = 0;
+      await goto(skillsRoute({}));
+      assert.equal(await entries.count(), skillIndex.items.length);
+      assert.equal(await entries.locator('a[href*="?id="]').count(), skillIndex.items.length);
+      assert.equal(await entries.locator('dl, [data-section]').count(), 0);
+      const [first] = skillIndex.items;
+      assert.ok(first, 'smoke data must contain skills');
+      const effect = first.explanation.effect || first.official.zh || '此技能尚無繁體中文效果說明。';
+      assert.ok((await entries.first().textContent()).includes(effect));
+      assert.deepEqual(skillRequests, [], 'skill list requests no shard or monolith');
+      const [tree] = presentation?.trees ?? [];
+      if (tree) {
+        await goto(skillsRoute({ archetype: tree.archetype, tree: tree.tree }));
+        const nodes = page.locator('.source-talent-tree .talent-node');
+        assert.equal(await nodes.count(), tree.nodes.length);
+        const skillNode = tree.nodes.findIndex(node => node.skillId !== null);
+        if (verification.package_kind === 'fixture') assert.ok(skillNode >= 0, 'fixture tree must contain a skill-backed node');
+        await nodes.nth(Math.max(0, skillNode)).click();
+        if (skillNode >= 0) {
+          const item = skillIndex.items.find(item => item.id === tree.nodes[skillNode].skillId);
+          assert.ok(item, 'selected node must reference an indexed skill');
+          if (verification.package_kind === 'fixture') assert.ok(item.explanation.effect, 'fixture node must have effect text');
+          const nodeEffect = item.explanation.effect || item.official.zh || '此技能尚無繁體中文效果說明。';
+          const panel = page.locator('.tree-detail');
+          const detail = panel.getByRole('link', { name: '開啟技能詳情', exact: true });
+          assert.equal(await detail.getAttribute('href'), skillsRoute({ id: item.id }));
+          assert.ok((await panel.textContent()).includes(nodeEffect), 'tree panel must show the selected skill effect');
+        }
+        assert.deepEqual(skillRequests, [], 'skill tree requests no shard or monolith');
+        const listSwitch = page.getByRole('link', { name: '改用清單檢視', exact: true });
+        await listSwitch.click();
+        await page.waitForURL(url => url.searchParams.get('view') === 'list');
+        const listParams = new URL(page.url()).searchParams;
+        assert.equal(listParams.get('archetype'), tree.archetype);
+        assert.equal(listParams.get('tree'), tree.tree);
+        await page.locator('#main nav[aria-label="職業與天賦樹"]').waitFor();
+        const expectedIds = skillIndex.items
+          .filter(item => item.values.archetype === tree.archetype && item.values.tree === tree.tree)
+          .map(item => item.id);
+        if (verification.package_kind === 'fixture') {
+          assert.ok(expectedIds.length > 0 && expectedIds.length < skillIndex.items.length,
+            'fixture tree skills must be a strict subset of all release skills');
+          assert.deepEqual(new Set(expectedIds), new Set(tree.nodes.map(node => node.skillId).filter(Boolean)));
+        }
+        assert.deepEqual(await entries.evaluateAll(nodes => nodes.map(node => node.dataset.itemId)), expectedIds);
+        assert.deepEqual(skillRequests, [], 'filtered skill list requests no shard or monolith');
+        testedTrees++;
+      }
+      await goto(skillsRoute({ id: first.id }));
+      const article = page.locator('#main article.shared-entry[data-item-id]');
+      assert.equal(await article.count(), 1);
+      assert.equal(await article.getAttribute('data-item-id'), first.id);
+      assert.equal(await article.locator('dl').count(), 1);
+      assert.deepEqual(skillRequests, [prefix + first.path], 'skill detail requests exactly the selected shard');
+      skillRequests.length = 0;
+      const absentId = 'darktide:skill:veteran:syp741_absent_smoke';
+      assert.ok(!skillIndex.items.some(item => item.id === absentId), 'smoke skill ID must be absent');
+      await Promise.all([
+        page.waitForRequest(origin + prefix + 'domains/skills-index.json'),
+        goto(skillsRoute({ id: absentId })),
+      ]);
+      assert.equal(await page.locator('#main h1').innerText(), '找不到');
+      assert.deepEqual(skillRequests, [], 'unknown skill requests no shard');
       await goto(`/blessings/?version=${pointer.game_version}`);
       await page.locator('#main a[href*="id="]').first().click();await page.locator('[data-item-id]').first().waitFor();
       const id=new URL(page.url()).searchParams.get('id');
@@ -43,9 +118,13 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
       if(!manifest.files.some(f=>f.kind==='game-changes'))assert.ok((await page.locator('#main').innerText()).includes('此版本尚無遊戲變更紀錄'));
     }
     if(verification.package_kind==='fixture'){
-      await goto('/skills/?version=9.9.2');const text=await page.locator('#main').innerText();
-      for(const expected of ['官方原文','原始碼未公開','非官方譯名','效果','條件','計算','補充','額外'])assert.ok(text.includes(expected),expected);
-      assert.equal(await page.locator('[data-item-id="darktide:skill:fixture_b"] [data-section]').count(),1);
+      assert.ok(testedTrees > 0, 'fixture smoke data must contain a skill tree');
+      await goto('/skills/?version=9.9.2&id=darktide%3Askill%3Afixture_a');
+      const text = await page.locator('#main article').innerText();
+      for (const expected of ['官方原文', '原始碼未公開', '效果', '條件', '計算', '補充', '額外']) assert.ok(text.includes(expected), expected);
+      await goto('/skills/?version=9.9.2&id=darktide%3Askill%3Afixture_b');
+      assert.match(await page.locator('#main article').innerText(), /非官方譯名/);
+      assert.equal(await page.locator('[data-item-id="darktide:skill:fixture_b"] [data-section]').count(), 1);
       await goto('/blessings/?id=darktide%3Ablessing%3Afixture_a');assert.ok((await page.locator('.source-errata').first().innerText()).includes('勘誤'));
     }
     const announcementCount = (await loadAnnouncements(repoRoot)).items.length;
@@ -61,6 +140,6 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
     const transport=await transportResponse.json(), part=transport.parts[0], partResponse=await page.request.get(origin+rawPrefix+part.path);
     assert.equal(partResponse.status(),200); assert.match(partResponse.headers()['content-type'],part.path.endsWith('.bin')?/application\/octet-stream/i:/application\/json/i); assert.equal(partResponse.headers()['access-control-allow-origin'],'*');
     const partBytes=await partResponse.body(); assert.equal(partBytes.length,part.sizeBytes); assert.equal(sha256(partBytes),part.sha256);
-    console.log('Source-Data browser smoke passed: versions, explanations, tiers, family pages, announcements, history and mobile layout.');
+    console.log('Source-Data browser smoke passed: skill list/tree/detail requests, explanations, tiers, family pages, announcements, history and mobile layout.');
   }finally{if(browser)await browser.close();if(server)await new Promise(resolve=>server.close(resolve));}
 }

@@ -230,9 +230,17 @@ after(() => { globalThis.document = previousDocument; });
 function renderSkills(query, document, items) {
   const url = new URL(`https://example.test/skills/?version=${gameVersion}&${query}`);
   const main = new SkillElement('main');
+  const id = url.searchParams.get('id');
+  const indexItems = items.map(({ id, key, name, official, explanation, values }) => ({
+    id, key, name, official: { zh: official.zh },
+    explanation: { effect: explanation.effect, effectOrigin: explanation.effectOrigin },
+    values: { archetype: values.archetype, tree: values.tree, nodeType: values.nodeType },
+  }));
+  const domains = [{ kind: 'skills-index', document: { items: indexItems } }, { kind: 'skill-presentation', document }];
+  if (id) domains.push({ kind: 'skill', document: { schemaVersion: '1.1.0', items: items.filter(item => item.id === id) } });
   renderSharedPage({ main, url, buildMeta: createElement('p'), result: {
     sourceData: true, manifest: { gameVersion, dataRevision: 'a'.repeat(64) }, versions: [],
-    domains: [{ kind: 'skills', document: { schemaVersion: '1.1.0', items } }, { kind: 'skill-presentation', document }],
+    domains,
   } });
   return allNodes(main);
 }

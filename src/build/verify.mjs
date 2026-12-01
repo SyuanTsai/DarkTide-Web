@@ -1,3 +1,5 @@
+import { MAX_SOURCE_MANIFEST_BYTES } from '../../web/source-client.mjs';
+import { validateSkillShardMapping, validateSkillShardRows } from './site-data.mjs';
 import { verifyTransport } from './transport.mjs';
 import { jsonBytes, sha256, hashNamedFiles, safeRelativePath } from '../static/common.mjs';
 import { verifyHashedModuleGraph } from '../static/module-graph.mjs';
@@ -16,9 +18,10 @@ export function verifySourceStaticFiles(files, version, { transportOptions } = {
   for(const pointer of version.game_releases) {
     if(!/^[a-f0-9]{64}$/.test(pointer.data_revision) || pointer.manifest_path!==`/data/${pointer.data_revision}/manifest.json`)fail('unsafe pointer');
     const name=pointer.manifest_path.slice(1),bytes=files.get(name);if(!bytes||sha256(bytes)!==pointer.manifest_sha256)fail('manifest hash mismatch');
+    if (bytes.length > MAX_SOURCE_MANIFEST_BYTES) fail('source manifest exceeds browser byte limit');
     used.add(name);identity.set(name,bytes);
     const manifest=JSON.parse(bytes);const {dataRevision,...material}=manifest;
-    if(dataRevision!==pointer.data_revision || sha256(jsonBytes(material))!==dataRevision || manifest.schemaVersion!=='3.0.0' || manifest.gameVersion!==pointer.game_version)fail('manifest identity mismatch');
+    if(dataRevision!==pointer.data_revision || sha256(jsonBytes(material))!==dataRevision || manifest.schemaVersion!=='3.1.0' || manifest.gameVersion!==pointer.game_version)fail('manifest identity mismatch');
     if(manifest.source?.repository!=='SyuanTsai/DarkTide-Source-Data'||!/^[a-f0-9]{40}$/.test(manifest.source.commit))fail('invalid source identity');
     const paths=new Set();
     for(const row of manifest.files) {
@@ -28,6 +31,8 @@ export function verifySourceStaticFiles(files, version, { transportOptions } = {
       used.add(file);identity.set(file,value);
     }
     for(const row of manifest.files)if(!Array.isArray(row.dependencies)||row.dependencies.some(p=>!paths.has(p)))fail('missing domain dependency');
+    validateSkillShardRows(manifest.files);
+    validateSkillShardMapping(manifest.files, path => JSON.parse(files.get(`data/${dataRevision}/${path}`)));
   }
   const sourceCurrent=JSON.parse(files.get('source-data/current.json'));
   if(sourceCurrent.gameVersion!==version.game_version || JSON.stringify(sourceCurrent.versions)!==JSON.stringify(version.game_releases.map(p=>p.game_version)))fail('source current versions mismatch');

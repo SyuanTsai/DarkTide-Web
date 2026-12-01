@@ -67,7 +67,7 @@ GET 上述兩個技能路徑、祝福群組與 variant 路徑、武器 mark 路�
 
 ## 更新與離線重跑
 
-`scripts/generate-legacy-urls.mjs@1.1.0` 只讀本機檔案，不連網。使用者先以 GET 保存 `version.json`、該版 `manifest.json` 和 manifest 中 `kind=skills` 的 domain，檔名依序為 `version.json`、`manifest.json`、`skills.json`。可在 ignored 目錄保存整份線上快照；不要 commit 大型 migration map 或原始線上 domain。
+`scripts/generate-legacy-urls.mjs@1.1.0` 只讀本機檔案，不連網。用 GET 保存 `version.json` 和該版 `manifest.json`。Source-Data 3.1.0 快照另外保存 `skills-index` 與每個 `skill` 分檔，各檔案依 manifest 的相對路徑存放。重跑歷史 W-era 快照時，把 `kind=skills` 的 domain 保存為 `skills.json`。可在 ignored 目錄保存整份線上快照；不要 commit 大型 migration map 或原始線上 domain。
 
 ```powershell
 # 三個變數由執行者指定為輸入檔／目錄；可使用相對於 repository 的路徑。

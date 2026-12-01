@@ -30,13 +30,15 @@ test('schema12 接受 mechanics 各種 scalar 與 array', async () => {
 test('schema12 接受與資料無關的合法 citation 和 anchor', async () => {
   await check('skills', i => { i.citations = [{section:'notes',text:'unrelated',codeRefs:[],valueRefs:['/missing']}]; i.errata[0].anchor.itemId = 'darktide:term:missing'; }, true);
 });
-test('schema12 資料原樣傳遞且不顯示新增欄位', async () => {
+// Scenario: Build a schema 1.2 fixture and read the raw transport and detail shards.
+// Purpose: Preserve the full items and keep Source-Data metadata out of the presentation.
+test('UnitT10_schema12 資料原樣傳遞且不顯示新增欄位', async () => {
   const source = await loadSourceData({directory:fixture, fixture:true});
   const site = buildSiteData({source});
   const raw = site.files.get('source-data/0.0.0/skills.json');
   assert.deepEqual(raw, source.rawFiles.get('0.0.0/skills.json'));
   const skill = source.dataByVersion['0.0.0'].skills.items[0];
-  const domain = [...site.files].find(([name]) => name.endsWith('/domains/skills.json'))[1];
+  const domain = [...site.files].find(([name]) => name.includes('/domains/skills/') && name.endsWith('.json'))[1];
   assert.deepEqual(JSON.parse(domain).items[0], skill);
   const blessing = source.dataByVersion['0.0.0'].blessings.items[0];
   const shard = [...site.files].find(([name]) => name.includes('/domains/blessings/') && name.endsWith('.json'))[1];

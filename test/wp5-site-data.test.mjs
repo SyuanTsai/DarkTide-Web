@@ -52,7 +52,7 @@ test('UnitT10_分檔保留完整item且雜湊大小與決定性正確', async ()
       assert.ok(bytes.length <= MAX_DOMAIN_BYTES);
     }
     for (const category of CATEGORIES) {
-      const docs = manifest.files.filter(f => f.kind === category || f.kind === ({ weapons: 'weapon-family', blessings: 'blessing' })[category]);
+      const docs = manifest.files.filter(f => f.kind === category || f.kind === ({ skills: 'skill', weapons: 'weapon-family', blessings: 'blessing' })[category]);
       const items = docs.flatMap(f => JSON.parse(a.files.get(`data/${manifest.dataRevision}/${f.path}`)).items).sort((a,b)=>a.id.localeCompare(b.id));
       assert.deepStrictEqual(items, source.dataByVersion[pointer.game_version][category].items);
     }

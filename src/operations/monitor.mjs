@@ -1,8 +1,12 @@
+import { MAX_SOURCE_MANIFEST_BYTES } from '../../web/source-client.mjs';
 import { validateTransportManifest, verifyTransport, MAX_OUTPUT_FILE_BYTES } from '../build/transport.mjs';
 import assert from 'node:assert/strict';
+import { validateSkillShardMapping, validateSkillShardRows } from '../build/site-data.mjs';
 import { sha256, safeRelativePath, jsonBytes } from '../static/common.mjs';
 import { verifyOrigin } from '../deploy/cloudflare.mjs';
 export const REPOSITORY = 'SyuanTsai/DarkTide-Web';
+const DOMAIN_CONCURRENCY = 16;
+const MAX_LEGACY_SOURCE_MANIFEST_BYTES = 256 * 1024;
 
 export const INCIDENT_TITLE = '[Operations] Static site incident';
 export function assertSamePublication(origins) {
@@ -67,20 +71,28 @@ async function monitorLegacy(origin, version, fetcher, check, checks) {
 // Verify the public contract directly; no release-state or retained backup authority.
 export async function monitorOrigin(origin, { fetch: fetcher = globalThis.fetch, transportOptions } = {}) {
   const checks = [];
+  const verifiedResponses = new Map();
   const get = async (name, allow404 = false) => {
+    const cached = verifiedResponses.get(name);
+    if (cached) return cached.bytes;
     const response = await fetcher(new URL(name, origin), { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000) });
     if (allow404 && response.status === 404) return null;
     assert.equal(response.status, 200, 'public content HTTP status: ' + name);
     assert.match(response.headers.get('content-type') ?? '', name.endsWith('.bin') ? /^application\/octet-stream(?:\s*;|$)/i : /^application\/json(?:\s*;|$)/i, 'public content MIME');
-    return Buffer.from(await response.arrayBuffer());
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (name !== '/version.json') verifiedResponses.set(name, { bytes, headers: response.headers });
+    return bytes;
+  };
+  const inspect = async (name, hash, size) => {
+    const bytes = await get(name);
+    const digest = sha256(bytes);
+    if (hash) assert.equal(digest, hash, 'public content hash: ' + name);
+    if (size !== undefined) assert.equal(bytes.length, size, 'public content size: ' + name);
+    return { path: name, sha256: digest, size_bytes: bytes.length };
   };
   const check = async (name, hash, size) => {
-    const bytes = await get(name);
-    if (hash) assert.equal(sha256(bytes), hash, 'public content hash: ' + name);
-    if (size !== undefined) assert.equal(bytes.length, size, 'public content size: ' + name);
-    const row = { path: name, sha256: sha256(bytes), size_bytes: bytes.length };
-    checks.push(row);
-    return bytes;
+    checks.push(await inspect(name, hash, size));
+    return verifiedResponses.get(name).bytes;
   };
   const version = JSON.parse(await get('/version.json'));
   const publication = version.source_data === true ? 'source-data' : version.source_data === undefined && version.schema_version === 2 ? 'legacy-w09' : undefined;
@@ -97,26 +109,43 @@ export async function monitorOrigin(origin, { fetch: fetcher = globalThis.fetch,
     assert.match(pointer.data_revision, /^[a-f0-9]{64}$/);
     assert.equal(pointer.manifest_path, `/data/${pointer.data_revision}/manifest.json`);
     assert.match(pointer.manifest_sha256, /^[a-f0-9]{64}$/);
-    const manifest = JSON.parse(await check(pointer.manifest_path, pointer.manifest_sha256));
+    const manifestBytes = await check(pointer.manifest_path, pointer.manifest_sha256);
+    assert.ok(manifestBytes.length <= MAX_SOURCE_MANIFEST_BYTES, 'Source manifest exceeds byte limit');
+    const manifest = JSON.parse(manifestBytes);
+    assert.ok(manifestBytes.length <= MAX_LEGACY_SOURCE_MANIFEST_BYTES || manifest.schemaVersion === '3.1.0',
+      'Source manifest exceeds byte limit');
     const { dataRevision, ...material } = manifest;
     assert.equal(dataRevision, pointer.data_revision);
     assert.equal(sha256(jsonBytes(material)), dataRevision, 'manifest revision hash');
-    assert.equal(manifest.schemaVersion, '3.0.0');
+    assert.ok(['3.0.0', '3.1.0'].includes(manifest.schemaVersion), 'unsupported Source-Data manifest schema');
     assert.equal(manifest.gameVersion, pointer.game_version);
     assert.equal(manifest.source.repository, 'SyuanTsai/DarkTide-Source-Data');
     assert.match(manifest.source.commit, /^[a-f0-9]{40}$/);
     if (commit) assert.equal(manifest.source.commit, commit, 'versions must use the same source commit');
     commit = manifest.source.commit;
+    const prefix = `/data/${dataRevision}/`;
     const paths = new Set();
-    for (const row of manifest.files) {
-      safeRelativePath(row.path);
-      assert.ok(row.path.startsWith('domains/') && !paths.has(row.path));
-      paths.add(row.path);
-      assert.match(row.sha256, /^[a-f0-9]{64}$/);
-      assert.ok(Number.isSafeInteger(row.sizeBytes) && row.sizeBytes >= 0 && row.sizeBytes <= 16 * 1024 * 1024);
-      await check(`/data/${dataRevision}/${row.path}`, row.sha256, row.sizeBytes);
+    for (let offset = 0; offset < manifest.files.length; offset += DOMAIN_CONCURRENCY) {
+      const batch = manifest.files.slice(offset, offset + DOMAIN_CONCURRENCY);
+      const results = await Promise.allSettled(batch.map(async row => {
+        safeRelativePath(row.path);
+        assert.ok(row.path.startsWith('domains/') && !paths.has(row.path));
+        paths.add(row.path);
+        assert.match(row.sha256, /^[a-f0-9]{64}$/);
+        assert.ok(Number.isSafeInteger(row.sizeBytes) && row.sizeBytes >= 0 && row.sizeBytes <= 16 * 1024 * 1024);
+        return inspect(prefix + row.path, row.sha256, row.sizeBytes);
+      }));
+      // Wait for the batch, then record checks and select failures in manifest order.
+      for (const result of results) {
+        if (result.status === 'rejected') throw result.reason;
+        checks.push(result.value);
+      }
     }
     for (const row of manifest.files) assert.ok(Array.isArray(row.dependencies) && row.dependencies.every(p => paths.has(p)));
+    if (manifest.schemaVersion === '3.1.0') {
+      validateSkillShardRows(manifest.files);
+      validateSkillShardMapping(manifest.files, path => JSON.parse(verifiedResponses.get(prefix + path).bytes));
+    }
   }
   const current = JSON.parse(await check('/source-data/current.json'));
   assert.equal(current.gameVersion, version.game_version);
@@ -139,7 +168,12 @@ export async function monitorOrigin(origin, { fetch: fetcher = globalThis.fetch,
       verifyTransport(manifest, local, release, category, transportOptions);
     }
   }
-  await verifyOrigin(origin, { ...version, source_commit: commit, source_files: checks }, { fetch: fetcher, transportOptions });
+  const reuseVerifiedResponse = (url, options) => {
+    const cached = verifiedResponses.get(url.pathname);
+    if (cached && (options?.method ?? 'GET') === 'GET') return new Response(cached.bytes, { headers: cached.headers });
+    return fetcher(url, options);
+  };
+  await verifyOrigin(origin, { ...version, source_commit: commit, source_files: checks }, { fetch: reuseVerifiedResponse, transportOptions });
   // Use the injectable fetch for all checks, including deployment contract verification.
   const document = await fetcher(new URL('/', origin));
   const html = await document.text();
