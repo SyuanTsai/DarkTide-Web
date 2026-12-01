@@ -6,6 +6,7 @@ import { buildSkillPresentation } from './skill-presentation.mjs';
 import { buildWeaponFamilies } from './weapon-families.mjs';
 import { buildIconPresentation } from './icon-presentation.mjs';
 import { isSourceDomainPath, MAX_SOURCE_MANIFEST_BYTES } from '../../web/source-client.mjs';
+import { WEAPONS_INDEX_PATH, assertWeaponSeriesItems, weaponSeriesId, weaponSeriesIndex } from '../../web/source-weapon-series.mjs';
 // Same per-file limit as scripts/content/contract-release.mjs (MAX_DOMAIN_BYTES).
 export const MAX_DOMAIN_BYTES = 16 * 1024 * 1024;
 export function validateTermRules(sidecar) {
@@ -87,6 +88,34 @@ export function weaponFamilyPaths(families, hash) {
   return boundedShardPaths('weapons', families, hash);
 }
 
+function projectWeaponIndexItem(item, seriesId, path) {
+  return { id: item.id, name: item.name, family: item.values.family, mark: item.values.mark, seriesId, path };
+}
+
+export function validateWeaponSeriesMapping(rows, readDomain, sourceWeapons) {
+  const index = readDomain(WEAPONS_INDEX_PATH);
+  const { byId, byPath } = weaponSeriesIndex(rows, index, sourceWeapons.gameVersion);
+  const { items, ...sourceFields } = sourceWeapons;
+  const sourceItems = new Map(items.map(item => [item.id, item]));
+  if (sourceItems.size !== items.length || byId.size !== sourceItems.size) {
+    throw new Error('Invalid weapon series coverage');
+  }
+  const paths = weaponFamilyPaths([...byPath.values()].map(mapping => mapping.seriesId));
+  for (const [path, mapping] of byPath) {
+    if (paths.get(mapping.seriesId) !== path) throw new Error('Invalid weapon series path: ' + path);
+    const document = readDomain(path);
+    assertWeaponSeriesItems(document, mapping, sourceWeapons.gameVersion);
+    const { items: marks, seriesId, ...fields } = document;
+    if (!isDeepStrictEqual(fields, sourceFields)) throw new Error('Invalid weapon series metadata: ' + path);
+    for (const mark of marks) {
+      if (!isDeepStrictEqual(mark, sourceItems.get(mark.id))
+          || !isDeepStrictEqual(byId.get(mark.id), projectWeaponIndexItem(mark, seriesId, path))) {
+        throw new Error('Invalid weapon series projection: ' + mark.id);
+      }
+    }
+  }
+}
+
 export function buildSiteData({ source, announcements = null, frozen = {}, termRules = null, published = null, layoutsByVersion = {}, transportOptions }) {
   const files = new Map(); const pointers = [];
   for (const gameVersion of source.current.versions) {
@@ -125,25 +154,38 @@ export function buildSiteData({ source, announcements = null, frozen = {}, termR
       add('skill-presentation', 'domains/skill-presentation.json', document);
     }
     if (published) add('icon-presentation', 'domains/icon-presentation.json', buildIconPresentation({ published, blessings: data.blessings, weapons: data.weapons, gameVersion }));
-    if (published) add('weapon-families', 'domains/weapon-families.json', buildWeaponFamilies({ published, weapons: data.weapons, terms: data.terms, gameVersion }));
     if (termRules) add('term-rules', 'domains/term-rules.json', termRules);
-    const index = (item, path) => ({ id: item.id, name: item.name, ...(item.values.family ? { family: item.values.family, mark: item.values.mark } : {}), path });
-    const weaponIndex = [];
-    const families = [...new Set(data.weapons.items.map(item => item.values.family))].sort(compareUtf8);
-    const familyPaths = weaponFamilyPaths(families);
-    for (const family of families) {
-      const items = data.weapons.items.filter(item => item.values.family === family);
-      const path = familyPaths.get(family);
-      add('weapon-family', path, { ...data.weapons, items });
-      weaponIndex.push(...items.map(item => index(item, path)));
+    const models = new Map();
+    for (const item of data.weapons.items) {
+      const model = item.values.family;
+      if (!models.has(model)) models.set(model, []);
+      models.get(model).push(item);
     }
-    add('weapons-index', 'domains/weapons-index.json', { gameVersion, category: 'weapons-index', items: weaponIndex });
+    const series = new Map();
+    const modelIds = [...models.keys()].sort(compareUtf8);
+    const seriesPaths = weaponFamilyPaths([...new Set(modelIds.map(weaponSeriesId))]);
+    const weaponIndex = [];
+    for (const model of modelIds) {
+      const seriesId = weaponSeriesId(model);
+      const path = seriesPaths.get(seriesId);
+      if (!series.has(seriesId)) series.set(seriesId, []);
+      for (const item of models.get(model)) {
+        series.get(seriesId).push(item);
+        weaponIndex.push(projectWeaponIndexItem(item, seriesId, path));
+      }
+    }
+    for (const [seriesId, items] of series) {
+      add('weapon-family', seriesPaths.get(seriesId), { ...data.weapons, seriesId, items });
+    }
+    const families = published ? buildWeaponFamilies({ published, weapons: data.weapons, terms: data.terms, gameVersion }).families : {};
+    add('weapons-index', WEAPONS_INDEX_PATH, { schemaVersion: '1.0.0', gameVersion, category: 'weapons-index', families, items: weaponIndex });
     // The existing W08 split uses one blessing record per shard.
     const blessingIndex = [];
     const blessingPaths = boundedShardPaths('blessings', data.blessings.items.map(item => item.id));
     for (const item of data.blessings.items) {
       const path = blessingPaths.get(item.id);
-      add('blessing', path, { ...data.blessings, items: [item] }); blessingIndex.push(index(item, path));
+      add('blessing', path, { ...data.blessings, items: [item] });
+      blessingIndex.push({ id: item.id, name: item.name, ...(item.values.family ? { family: item.values.family, mark: item.values.mark } : {}), path });
     }
     add('blessings-index', 'domains/blessings-index.json', { gameVersion, category: 'blessings-index', items: blessingIndex });
     if (announcements) add('announcements', 'domains/announcements.json', announcements);

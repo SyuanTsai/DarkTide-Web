@@ -1,5 +1,13 @@
 # Split weapon and blessing domains
 
+## 正式站的 Source-Data 武器系列
+
+正式站的新 Source-Data 修訂使用 manifest `3.1.0`。每次發布包含一份 `domains/weapons-index.json` 和每個系列一份 `weapon-family`。系列 ID 只移除既有型號 ID 尾端的 `_p<數字>`。索引保留所有型號、mark 識別碼及列表分類，並將每個 mark 指向所屬系列檔。列表請求武器索引和圖示資料。型號與 mark 頁另外請求所屬系列檔及祝福索引。
+
+原始 `/source-data/` 傳輸與 W01 預覽契約沿用現行格式。正式外掛透過原始傳輸讀取武器，並以 `3.1.0` manifest 讀取技能。回復時以同一份 Source-Data commit 重新部署先前驗證過的網站版本。
+
+## W-era shared releases
+
 Shared releases may use either the historical four-core-domain layout or the split layout. A manifest must never mix the two layouts.
 
 The split layout declares the `split-weapon-blessing-domains-v1` compatibility feature and contains:

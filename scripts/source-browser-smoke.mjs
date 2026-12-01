@@ -27,6 +27,13 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
       const { pathname } = new URL(request.url());
       if (/^\/data\/[^/]+\/domains\/skills(?:\/|\.json$)/.test(pathname)) skillRequests.push(pathname);
     });
+    const weaponRequests = [];
+    page.on('request', request => {
+      const { pathname } = new URL(request.url());
+      if (/^\/data\/[^/]+\/domains\/(?:weapons\/|weapons-index\.json$|weapon-families\.json$)/.test(pathname)) {
+        weaponRequests.push(pathname);
+      }
+    });
     let testedTrees = 0;
     for(const pointer of version.game_releases){
       const manifest=await(await page.request.get(origin+pointer.manifest_path)).json();
@@ -110,8 +117,38 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
       const shard=index.items.find(item=>item.id===id);
       const blessing=await(await page.request.get(origin+`/data/${manifest.dataRevision}/${shard.path}`)).json();
       assertBlessingTiers(await page.locator('#main').innerText(),blessing.items.find(item=>item.id===id).values.tiers,verification.package_kind==='fixture');
-      await goto(`/weapons/?version=${pointer.game_version}`);
-      await page.locator(WEAPON_FAMILY_ENTRY_SELECTOR).first().click();await page.locator('[data-item-id]').first().waitFor();
+      const weaponsPath = prefix + 'domains/weapons-index.json';
+      const weaponIndex = await (await page.request.get(origin + weaponsPath)).json();
+      const weaponRoute = query => '/weapons/?' + new URLSearchParams({ ...query, ...params });
+      const weaponArticles = page.locator('#main article[data-item-id]');
+      weaponRequests.length = 0;
+      await goto(weaponRoute({}));
+      assert.deepEqual(weaponRequests, [weaponsPath], 'weapon list requests the index and no detail or classification shard');
+      const firstModelLink = await page.locator(WEAPON_FAMILY_ENTRY_SELECTOR).first().getAttribute('href');
+      const model = new URL(firstModelLink, origin).searchParams.get('family');
+      const modelItems = weaponIndex.items.filter(item => item.family === model);
+      assert.ok(modelItems.length, 'weapon directory links to an indexed model');
+      const [firstMark] = modelItems;
+
+      weaponRequests.length = 0;
+      await goto(firstModelLink);
+      assert.deepEqual(await weaponArticles.evaluateAll(nodes => nodes.map(node => node.dataset.itemId)),
+        modelItems.map(item => item.id), 'model page renders only its own marks');
+      assert.deepEqual(weaponRequests, [weaponsPath, prefix + firstMark.path], 'model page requests only its series shard');
+
+      const selectedMark = modelItems.at(-1);
+      weaponRequests.length = 0;
+      await goto(weaponRoute({ family: model, mark: selectedMark.id }));
+      assert.deepEqual(await weaponArticles.evaluateAll(nodes => nodes.map(node => node.dataset.itemId)),
+        [selectedMark.id], 'the mark query selects the existing mark ID');
+      assert.deepEqual(weaponRequests, [weaponsPath, prefix + firstMark.path], 'mark page requests the same series shard');
+
+      weaponRequests.length = 0;
+      await goto(weaponRoute({ family: model, mark: selectedMark.mark }));
+      assert.deepEqual(await weaponArticles.evaluateAll(nodes => nodes.map(node => node.dataset.itemId)),
+        modelItems.filter(item => item.mark === selectedMark.mark || item.id === selectedMark.mark).map(item => item.id),
+        'the legacy mark value still selects the matching marks');
+      assert.deepEqual(weaponRequests, [weaponsPath, prefix + firstMark.path], 'legacy mark page requests the same series shard');
       await goto(`/terms/?version=${pointer.game_version}`);
       assert.ok(await page.locator('nav[aria-label="術語分類"] a').count());
       await goto(`/game-changes/?version=${pointer.game_version}`);
@@ -140,6 +177,6 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
     const transport=await transportResponse.json(), part=transport.parts[0], partResponse=await page.request.get(origin+rawPrefix+part.path);
     assert.equal(partResponse.status(),200); assert.match(partResponse.headers()['content-type'],part.path.endsWith('.bin')?/application\/octet-stream/i:/application\/json/i); assert.equal(partResponse.headers()['access-control-allow-origin'],'*');
     const partBytes=await partResponse.body(); assert.equal(partBytes.length,part.sizeBytes); assert.equal(sha256(partBytes),part.sha256);
-    console.log('Source-Data browser smoke passed: skill list/tree/detail requests, explanations, tiers, family pages, announcements, history and mobile layout.');
+    console.log('Source-Data browser smoke passed: skill list/tree/detail requests, explanations, tiers, weapon list/model/mark requests, announcements, history and mobile layout.');
   }finally{if(browser)await browser.close();if(server)await new Promise(resolve=>server.close(resolve));}
 }

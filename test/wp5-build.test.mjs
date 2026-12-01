@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSourceSite } from '../src/build/build.mjs';
 import { verifyStaticPackage } from '../src/static/verify.mjs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createStaticServer } from '../scripts/serve.mjs';
 import { createSourceClient } from '../web/source-client.mjs';
 import { verifySourceStaticFiles } from '../src/build/verify.mjs';
@@ -65,9 +65,9 @@ test('InterT05_長型號完整建置與檔名長度', async () => {
     assert.ok(await readFile(path.join(temp, 'dist', 'data', manifest.dataRevision, shard)));
   } finally { await rm(temp, { recursive: true, force: true }); }
 });
-// Scenario: Build all fixture versions twice in an isolated workspace output.
-// Purpose: Verify the complete byte closure, original data, headers and deterministic build.
-test('InterT10_完整建置決定性來源原樣複製與history可讀', async () => {
+// Scenario: Build all fixture versions twice and check the contract before and after corrupting a weapon shard.
+// Purpose: Verify the complete byte closure, original data, headers, and Source-Data CLI exit behavior.
+test('InterT10_完整建置與分檔契約檢查', async () => {
   const temp=await mkdtemp(path.join(root,'.static-build-staging-wp5-test-'));
   try {
     for(const name of ['web','content/history','content/authoring/v2', 'content/reference'])await cp(path.join(root,name),path.join(temp,name),{recursive:true});
@@ -87,6 +87,17 @@ test('InterT10_完整建置決定性來源原樣複製與history可讀', async (
       assert.match((await fetch(origin+'/source-data/9.9.1/skills.json')).headers.get('cache-control'),/immutable/);
       assert.equal((await fetch(origin+'/source-data/current.json',{method:'POST'})).status,405);
     }finally{await new Promise(resolve=>server.close(resolve));}
+    const cliArgs = [path.join(root, 'scripts/content/contract-release.mjs'), '--root', path.join(temp, 'dist')];
+    const valid = spawnSync(process.execPath, cliArgs, { encoding: 'utf8' });
+    assert.equal(valid.status, 0, valid.stderr);
+    assert.match(valid.stdout, /Source-Data contract validation passed: releases=2/);
+
+    const weaponShard = [...first.keys()].find(name => name.includes('/domains/weapons/'));
+    assert.ok(weaponShard);
+    await writeFile(path.join(temp, 'dist', weaponShard), '{}');
+    const invalid = spawnSync(process.execPath, cliArgs, { encoding: 'utf8' });
+    assert.equal(invalid.status, 1, invalid.stderr);
+    assert.match(invalid.stderr, /contract validation failed: .*weapons\//i);
   } finally {await rm(temp,{recursive:true,force:true});}
 });
 

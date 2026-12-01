@@ -18,7 +18,7 @@ if (dist) {
   const versions = includeHistory ? ['1.13.2', '1.13.4'] : ['1.13.4'];
   const dataByVersion = Object.fromEntries(versions.map(version => [version, Object.fromEntries(
     ['skills', 'weapons', 'blessings', 'terms'].map(category => [category, {
-      schemaVersion: '1.1.0', gameVersion: version,
+      schemaVersion: '1.1.0', gameVersion: version, category,
       items: details.filter(d => d.kind === category || (category === 'blessings' && d.kind === 'blessing'))
         .flatMap(d => d.document.items).map(item => version === '1.13.2' ? { ...item, name: { ...item.name, zh: '歷史版本項目' } } : item)
     }])

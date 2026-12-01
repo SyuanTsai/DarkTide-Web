@@ -75,7 +75,7 @@ function validatedIconMedia(icon) {
 
 export function sourceWeaponFamilies(document, gameVersion, families) {
   const result = new Map();
-  if (!isObject(document) || document.schemaVersion !== '1.0.0' || document.category !== 'weapon-families'
+  if (!isObject(document) || document.schemaVersion !== '1.0.0' || !['weapons-index', 'weapon-families'].includes(document.category)
       || document.gameVersion !== gameVersion || !isObject(document.families)
       || ![Object.prototype, null].includes(Object.getPrototypeOf(document.families))) return result;
   for (const [family, row] of Object.entries(document.families)) {
