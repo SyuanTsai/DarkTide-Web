@@ -19,17 +19,17 @@
   - 檢查：待 SYP-805 落地
 
 - **C1-4** 各類單檔保留完整 Source-Data item。
-  - 現況：符合；技能、武器與祝福單檔分別以原 item 建立（`src/build/site-data.mjs:140`、`src/build/site-data.mjs:178`、`src/build/site-data.mjs:187`）。
+  - 現況：符合；技能、武器與祝福單檔分別以原 item 建立（`src/build/site-data.mjs:144`、`src/build/site-data.mjs:178`、`src/build/site-data.mjs:187`）。
   - 檢查：`test/wp5-site-data.test.mjs` `UnitT10_分檔保留完整item且雜湊大小與決定性正確`
 - **C1-5** manifest 的 `source` 包含 `repository`、`commit`、`dataSchemaVersion`、`textBatch`。
-  - 現況：符合；欄位由 Source-Data repository、指定 commit 與技能資料帶入（`src/build/site-data.mjs:195`）。
-  - 檢查：僅人工檢查（測試只核對部署回應的 `sourceCommit`／`source.commit`，未斷言此四欄齊全及其值；逐欄核對 manifest 與建置來源）
+  - 現況：符合；欄位由 Source-Data repository、指定 commit 與技能資料帶入（`src/build/site-data.mjs:195`）；產物驗證會檢查 `repository` 固定值與 `commit` 格式（`src/build/verify.mjs:25`）。
+  - 檢查：`test/wp5-build.test.mjs` `InterT10_完整建置與分檔契約檢查`（經 `verifyStaticPackage` 執行上述檢查；`dataSchemaVersion`、`textBatch` 與來源值逐欄一致性仍需人工核對）
 - **C1-6** 提供 `termRules` 時，`domains/term-rules.json` 列入該版 manifest `files[]`。
   - 現況：符合；條件成立時經 `add` 加入 rows（`src/build/site-data.mjs:133`、`src/build/site-data.mjs:157`、`src/build/site-data.mjs:195`）；現有測試讀取該發布檔，但未斷言 manifest 列入。
   - 檢查：僅人工檢查（建置時提供 termRules，檢視 manifest 的 files 與該檔）
 - **C1-7** 不再發布 `domains/skills.json`；技能清單與天賦樹使用 `domains/skills-index.json`，技能詳情使用 `domains/skills/` 下的單檔。
-  - 現況：符合；建置驗證拒絕 `domains/skills.json` 及 `kind: skills`，現行技能索引與詳情分別寫入索引檔與單檔（`src/build/site-data.mjs:34`、`src/build/site-data.mjs:35`、`src/build/site-data.mjs:36`、`src/build/site-data.mjs:37`、`src/build/site-data.mjs:38`、`src/build/site-data.mjs:140`、`src/build/site-data.mjs:144`）。
-  - 檢查：`test/syp741-skill-shards.test.mjs` `UnitT10_build_emits_one_index_and_one_verified_shard_per_skill`
+  - 現況：符合；建置驗證拒絕 `domains/skills.json` 及 `kind: skills`，技能索引與單檔分別由以下程式產生（`src/build/site-data.mjs:34`、`src/build/site-data.mjs:35`、`src/build/site-data.mjs:36`、`src/build/site-data.mjs:37`、`src/build/site-data.mjs:38`、`src/build/site-data.mjs:147`、`src/build/site-data.mjs:144`）。
+  - 檢查：`test/syp741-skill-shards.test.mjs` `UnitT10_build_emits_one_index_and_one_verified_shard_per_skill`；`test/syp741-skill-shards.test.mjs` `UnitT20_client_fetches_a_skill_shard_only_for_the_selected_id`；`test/syp741-skill-shards.test.mjs` `UnitT40_render_uses_the_index_for_compact_lists_and_trees_and_the_shard_for_detail`（UnitT10：建置輸出與 `skills.json` 不存在；UnitT20：只取選中 id 的分檔；UnitT40：清單／天賦樹用索引、詳情用分檔）
 
 ## 使用端讀取方式
 
