@@ -18,12 +18,18 @@
   - 現況：尚未符合；網站讀取見 `web/source-client.mjs:59`，README 所述擴充功能仍讀 `/source-data/`（`README.md:97`）。
   - 檢查：待 SYP-805 落地
 
-- **C1-4** manifest 的 `source` 包含 `repository`、`commit`、`dataSchemaVersion`、`textBatch`；各類單檔保留完整 Source-Data item。
-  - 現況：符合；來源欄位取自 repository、指定 commit 與 skills 資料，單檔保留 item（`src/build/site-data.mjs:140`、`src/build/site-data.mjs:144`、`src/build/site-data.mjs:178`、`src/build/site-data.mjs:187`、`src/build/site-data.mjs:195`）。
+- **C1-4** 各類單檔保留完整 Source-Data item。
+  - 現況：符合；技能、武器與祝福單檔分別以原 item 建立（`src/build/site-data.mjs:140`、`src/build/site-data.mjs:178`、`src/build/site-data.mjs:187`）。
   - 檢查：`test/wp5-site-data.test.mjs` `UnitT10_分檔保留完整item且雜湊大小與決定性正確`
-- **C1-5** 提供 `termRules` 時，`domains/term-rules.json` 列入該版 manifest `files[]`。
+- **C1-5** manifest 的 `source` 包含 `repository`、`commit`、`dataSchemaVersion`、`textBatch`。
+  - 現況：符合；欄位由 Source-Data repository、指定 commit 與技能資料帶入（`src/build/site-data.mjs:195`）。
+  - 檢查：僅人工檢查（測試只核對部署回應的 `sourceCommit`／`source.commit`，未斷言此四欄齊全及其值；逐欄核對 manifest 與建置來源）
+- **C1-6** 提供 `termRules` 時，`domains/term-rules.json` 列入該版 manifest `files[]`。
   - 現況：符合；條件成立時經 `add` 加入 rows（`src/build/site-data.mjs:133`、`src/build/site-data.mjs:157`、`src/build/site-data.mjs:195`）；現有測試讀取該發布檔，但未斷言 manifest 列入。
   - 檢查：僅人工檢查（建置時提供 termRules，檢視 manifest 的 files 與該檔）
+- **C1-7** 不再發布 `domains/skills.json`；技能清單與天賦樹使用 `domains/skills-index.json`，技能詳情使用 `domains/skills/` 下的單檔。
+  - 現況：符合；建置驗證拒絕 `domains/skills.json` 及 `kind: skills`，現行技能索引與詳情分別寫入索引檔與單檔（`src/build/site-data.mjs:34`、`src/build/site-data.mjs:35`、`src/build/site-data.mjs:36`、`src/build/site-data.mjs:37`、`src/build/site-data.mjs:38`、`src/build/site-data.mjs:140`、`src/build/site-data.mjs:144`）。
+  - 檢查：`test/syp741-skill-shards.test.mjs` `UnitT10_build_emits_one_index_and_one_verified_shard_per_skill`
 
 ## 使用端讀取方式
 
@@ -125,14 +131,14 @@
 - **C7-2** `/source-data/<version>/<category>.manifest.json` 包含 `transportSchemaVersion`（值為 `1.0.0`）、`representation`、`gameVersion`、`category`、`totalBytes`、`totalSha256`、`parts`；每個 part 包含 `index`、`path`、`offset`、`sizeBytes`、`sha256`。
   - 現況：符合；`src/build/transport.mjs:18`。
   - 檢查：`test/wp5-build.test.mjs` `InterT60_mixed_versions_preserve_transport_and_reject_corrupt_artifacts`；`test/syp391-transport.test.mjs` `UnitT30_transport_rejects_independent_corruptions`
-- **C7-3** `SHARD_THRESHOLD` 為 20,971,520 bytes；超過時使用 `.part-NNNN.bin`，每片最多 20,971,520 bytes，末片可較小且空尾片遭拒；使用端須依序重組原始 bytes 後才以 UTF-8 解碼，以處理跨片字元。此重組僅適用舊 `/source-data/`，不適用 C2-3 的 `/data/`。
-  - 現況：符合；`src/build/transport.mjs:2`、`src/build/transport.mjs:13`、`src/build/transport.mjs:24`、`src/build/transport.mjs:28`、`src/build/transport.mjs:43`。
+- **C7-3** `SHARD_THRESHOLD` 為 20,971,520 bytes。原始 JSON 不超過此值時，以原 JSON 作為唯一 part；超過此值時改以 `.part-NNNN.bin` 分片，非末片必須恰為 20,971,520 bytes，只有末片可較小且不得為空。使用端須依序重組原始 bytes 後才以 UTF-8 解碼，以處理跨片字元。此重組僅適用舊 `/source-data/`，不適用 C2-3 的 `/data/`。
+  - 現況：符合；`src/build/transport.mjs:2`、`src/build/transport.mjs:13`、`src/build/transport.mjs:24`、`src/build/transport.mjs:28`、`src/build/transport.mjs:43`。（測試以小型注入閾值驗證區間與分片長度，未實際配置 20 MiB payload。）
   - 檢查：`test/syp391-transport.test.mjs` `UnitT10_transport_boundaries_and_default_constants`；`test/syp391-transport.test.mjs` `UnitT20_transport_preserves_bytes_and_is_deterministic`；`test/syp391-transport.test.mjs` `UnitT50_transport_rejects_empty_tail_even_when_all_other_checks_match`
 - **C7-4** `/source-data/` 分片數最多 9999。
   - 現況：符合；建立時拒絕第 10000 片，驗證 manifest 時拒絕超過 9999 片（`src/build/transport.mjs:14`、`src/build/transport.mjs:24`）；建置、產物驗證、部署驗證與監控均呼叫（`src/build/site-data.mjs:210`、`src/build/verify.mjs:45`、`src/deploy/cloudflare.mjs:97`、`src/operations/monitor.mjs:161`）。
   - 檢查：僅人工檢查（目前沒有測試斷言 9999 邊界；程式於建置／驗證時拒絕）
-- **C7-5** `MAX_OUTPUT_FILE_BYTES` 為 26,214,400 bytes；超過時舊類別 JSON 回傳 404；未宣告的檔案也回傳 404。
-  - 現況：符合；`src/build/transport.mjs:3`、`src/build/transport.mjs:11`、`src/static/verify.mjs:403`、`src/deploy/cloudflare.mjs:110`、`src/deploy/cloudflare.mjs:118`。
+- **C7-5** `MAX_OUTPUT_FILE_BYTES` 為 26,214,400 bytes，未宣告的檔案回傳 404。原始 JSON 不超過 `SHARD_THRESHOLD`（20,971,520 bytes）時，只提供原 JSON 作單一 part；超過 `SHARD_THRESHOLD` 且不超過 `MAX_OUTPUT_FILE_BYTES` 時，同時提供 `.part-NNNN.bin` 分片與原 JSON；超過 `MAX_OUTPUT_FILE_BYTES` 時只提供分片，原 JSON 回傳 404。
+  - 現況：符合；`src/build/transport.mjs:3`、`src/build/transport.mjs:11`、`src/static/verify.mjs:403`、`src/deploy/cloudflare.mjs:110`、`src/deploy/cloudflare.mjs:118`。（容量區間以小型注入閾值驗證，未實際配置 25 MiB payload。）
   - 檢查：`test/syp391-transport.test.mjs` `UnitT10_transport_boundaries_and_default_constants`；`test/wp5-deploy.test.mjs` `InterT30_deploy_requires_oversized_legacy_URL_to_be_404`；`test/wp5-build.test.mjs` `InterT70_transport_HTTP_GET_and_HEAD_headers_and_missing_files`
 - **C7-6** `MAX_SOURCE_CATEGORY_BYTES` 為 33,554,432 bytes，`MAX_SOURCE_VERSION_BYTES` 為 67,108,864 bytes（四類與 current.json 合計）。
   - 現況：符合；`src/build/transport.mjs:5`、`src/build/site-data.mjs:123`。
