@@ -10,13 +10,20 @@
 
 - **C1-1** Web 使用指定 Source-Data commit，在 `scripts/build.mjs` 建置時產生 `/data/<dataRevision>/manifest.json` 與 `/data/<dataRevision>/domains/...`。
   - 現況：符合；`scripts/build.mjs:38`、`src/build/build.mjs:19`、`src/build/site-data.mjs:195`、`src/build/site-data.mjs:200`。
-  - 檢查：`test/wp5-site-data.test.mjs` `UnitT10_分檔保留完整item且雜湊大小與決定性正確`
+  - 檢查：`test/wp5-site-data.test.mjs` `UnitT10_分檔保留完整item且雜湊大小與決定性正確`；`test/wp5-source-data.test.mjs` `InterT10_讀取指定commit與兩版資料並拒絕錯誤輸入`
 - **C1-2** 建置以外的任何程序都不得再切分或重組 `/data/` 資料。
   - 現況：尚未符合目標；現有建置產出與讀取見 `src/build/site-data.mjs:133`、`web/source-client.mjs:59`，尚無全流程自動檢查。
   - 檢查：僅人工檢查（檢視所有發布與使用端流程是否有建置外切分或重組）
 - **C1-3** 網站與擴充功能都應讀取 `/data/<dataRevision>/` 下同一套小檔。
   - 現況：尚未符合；網站讀取見 `web/source-client.mjs:59`，README 所述擴充功能仍讀 `/source-data/`（`README.md:97`）。
   - 檢查：待 SYP-805 落地
+
+- **C1-4** manifest 的 `source` 包含 `repository`、`commit`、`dataSchemaVersion`、`textBatch`；各類單檔保留完整 Source-Data item。
+  - 現況：符合；來源欄位取自 repository、指定 commit 與 skills 資料，單檔保留 item（`src/build/site-data.mjs:140`、`src/build/site-data.mjs:144`、`src/build/site-data.mjs:178`、`src/build/site-data.mjs:187`、`src/build/site-data.mjs:195`）。
+  - 檢查：`test/wp5-site-data.test.mjs` `UnitT10_分檔保留完整item且雜湊大小與決定性正確`
+- **C1-5** 提供 `termRules` 時，`domains/term-rules.json` 列入該版 manifest `files[]`。
+  - 現況：符合；條件成立時經 `add` 加入 rows（`src/build/site-data.mjs:133`、`src/build/site-data.mjs:157`、`src/build/site-data.mjs:195`）；現有測試讀取該發布檔，但未斷言 manifest 列入。
+  - 檢查：僅人工檢查（建置時提供 termRules，檢視 manifest 的 files 與該檔）
 
 ## 使用端讀取方式
 
@@ -40,7 +47,7 @@
 |---|---|---|
 | `domains/skills-index.json` | `gameVersion`、`category`、`schemaVersion`、`items`；item：`id`、可選 `key`、`name`、`official`、`explanation`、`values`、`path` | `src/build/site-data.mjs:43`、`src/build/site-data.mjs:147` |
 | `domains/weapons-index.json` | `schemaVersion`、`gameVersion`、`category`、`families`、`items`；item：`id`、`name`、`family`、`mark`、`seriesId`、`path` | `src/build/site-data.mjs:91`、`src/build/site-data.mjs:181` |
-| `domains/blessings-index.json` | `gameVersion`、`category`、`items`；item：`id`、`name`、有 family 時的 `family` 與 `mark`、`path` | `src/build/site-data.mjs:183` |
+| `domains/blessings-index.json` | `gameVersion`、`category`、`items`；item：`id`、`name`、有 family 時的 `family` 與 `mark`、`path` | `src/build/site-data.mjs:188`、`src/build/site-data.mjs:190` |
 | manifest `files[]` | `kind`、`path`、`sizeBytes`、`sha256`、`dependencies` | `src/build/site-data.mjs:133` |
 
 - **C3-1** 索引只放定位單檔所需的英文名稱與 `path`；描述模板與參數只放單檔，不放索引。
@@ -49,17 +56,17 @@
 - **C3-2** 索引不含 GamesLantern 別名欄位。
   - 現況：符合；現行 `skills-index`、`weapons-index`、`blessings-index` 均未產生別名欄位，欄位分別見 `src/build/site-data.mjs:147`、`src/build/site-data.mjs:181`、`src/build/site-data.mjs:188`。
   - 檢查：待 SYP-805 落地
-- **C3-3** 術語（`domains/terms.json` 與 `domains/term-rules.json`）是索引層的單一發布檔，位於 `/data/<dataRevision>/domains/`，並列在該版 manifest `files[]`，包含 `sha256`。
-  - 現況：符合；每個遊戲版本都加入 `domains/terms.json`；只有輸入參數 `termRules` 為 truthy 時才加入 `domains/term-rules.json`。兩者均經 `add` 產生含 `sha256` 的 rows，寫入 manifest `files[]`，並置於 revision 路徑（`src/build/site-data.mjs:119`、`src/build/site-data.mjs:133`、`src/build/site-data.mjs:138`、`src/build/site-data.mjs:140`、`src/build/site-data.mjs:157`、`src/build/site-data.mjs:195`、`src/build/site-data.mjs:200`）。
-  - 檢查：`test/wp5-site-data.test.mjs` `UnitT10_分檔保留完整item且雜湊大小與決定性正確`
+- **C3-3** 術語 `domains/terms.json` 位於 `/data/<dataRevision>/domains/`，列在該版 manifest `files[]`，包含 `sha256`；提供規則時另發布 `domains/term-rules.json`。
+  - 現況：符合；每個遊戲版本加入 terms，提供 `termRules` 時加入 term-rules（`src/build/site-data.mjs:133`、`src/build/site-data.mjs:140`、`src/build/site-data.mjs:157`、`src/build/site-data.mjs:195`、`src/build/site-data.mjs:200`）。前者測試涵蓋 terms 與既有 rows 的雜湊，後者測試讀取規則檔內容。
+  - 檢查：`test/wp5-site-data.test.mjs` `UnitT10_分檔保留完整item且雜湊大小與決定性正確`；`test/wp8b-coverage.test.mjs` `InterT10_離線基準保留公告變更與譯名規則`
 
 ## 驗證以單檔為單位
 
 - **C4-1** 每個 `/data/` domain 檔以 manifest 對應的 `sizeBytes` 與 `sha256` 個別驗證。
-  - 現況：符合；`web/source-client.mjs:29`、`web/source-client.mjs:62`。
+  - 現況：符合；`web/source-client.mjs:31`、`web/source-client.mjs:34`、`web/source-client.mjs:60`、`web/source-client.mjs:61`。
   - 檢查：`test/wp5-site-data.test.mjs` `UnitT10_分檔保留完整item且雜湊大小與決定性正確`；`test/wp5-client.test.mjs` `UnitT10_用戶端驗證版本與分檔雜湊並拒絕損毀資料`
 - **C4-2** 網站單一 `/data/` 分檔驗證失敗只影響該筆資料。
-  - 現況：尚未確認符合；讀取失敗時移除該檔快取，載入呼叫仍可能失敗（`web/source-client.mjs:62`）。
+  - 現況：尚未確認符合；讀取失敗時移除該檔快取，載入呼叫仍可能失敗（`web/source-client.mjs:63`）。
   - 檢查：僅人工檢查（損毀一個分檔，檢查其他資料是否仍可讀及錯誤影響範圍）
 - **C4-3** 擴充功能單一 `/data/` 分檔驗證失敗只影響該筆資料。
   - 現況：尚未符合目標；現有擴充功能路徑見 `README.md:97`。
@@ -74,17 +81,17 @@
 ## 版本指標與不可變路徑
 
 - **C5-1** `/version.json` 包含 `schema_version` 3、`source_data`、`package_kind`、`game_version`、`data_revision`、`build_id` 與 `game_releases`，分別表示格式、來源資料、套件種類、目前遊戲版、資料 revision、建置身分及各版指標。
-  - 現況：符合；`src/build/build.mjs:41`。
-  - 檢查：僅人工檢查（檢查建置的 version.json 與欄位來源）
+  - 現況：符合；產生見 `src/build/build.mjs:43`，版本身分自動驗證見 `src/build/verify.mjs:12`。
+  - 檢查：`test/wp5-build.test.mjs` `InterT10_完整建置與分檔契約檢查`
 - **C5-2** `game_releases` 每項包含 `game_version`、`data_revision`、`manifest_path`、`manifest_sha256`。
-  - 現況：符合；`src/build/site-data.mjs:203`。
-  - 檢查：僅人工檢查（檢查建置的 version.json 各項指標）
+  - 現況：符合；產生見 `src/build/site-data.mjs:203`，指標與 manifest 自動驗證見 `src/build/verify.mjs:13`、`src/build/verify.mjs:19`。
+  - 檢查：`test/wp5-build.test.mjs` `InterT10_完整建置與分檔契約檢查`
 - **C5-3** `dataRevision` 是按 `path` 排序的 `files` 與 `schemaVersion`、`gameVersion`、`source` 組成物件，以兩格縮排 JSON 加 LF 的 UTF-8 bytes 計算 SHA-256，不含自身。
-  - 現況：符合；`src/build/site-data.mjs:194`、`src/static/common.mjs:70`。
-  - 檢查：僅人工檢查（依上述序列化方式重算 manifest 的 SHA-256）
+  - 現況：符合；產生見 `src/build/site-data.mjs:194`、`src/static/common.mjs:70`，自動重算見 `src/build/verify.mjs:23`。
+  - 檢查：`test/wp5-build.test.mjs` `InterT10_完整建置與分檔契約檢查`
 - **C5-4** `/version.json` 使用 `Cache-Control: no-cache, must-revalidate`；`/data/*` 使用 `Cache-Control: public, max-age=31536000, immutable`。
-  - 現況：符合；`src/static/header-policy.mjs:7`、`src/static/header-policy.mjs:38`。
-  - 檢查：僅人工檢查（檢視建置產物 _headers 的對應規則）
+  - 現況：符合；規則見 `src/static/header-policy.mjs:7`、`src/static/header-policy.mjs:8`、`src/static/header-policy.mjs:9`，完整 `_headers` 自動比對見 `src/build/verify.mjs:59`。
+  - 檢查：`test/wp5-build.test.mjs` `InterT10_完整建置與分檔契約檢查`
 
 **待定：其餘使用端不混版細節以 SYP-805 結果為準**
 
@@ -115,18 +122,18 @@
 - **C7-1** `/source-data/current.json` 保留來源 `data/current.json` 的原始 bytes；每版四類有 `<category>.manifest.json`。
   - 現況：符合；`src/build/site-data.mjs:205`。
   - 檢查：`test/wp5-build.test.mjs` `InterT60_mixed_versions_preserve_transport_and_reject_corrupt_artifacts`
-- **C7-2** `/source-data/<version>/<category>.manifest.json` 包含 `transportSchemaVersion`、`representation`、`gameVersion`、`category`、`totalBytes`、`totalSha256`、`parts`；每個 part 包含 `index`、`path`、`offset`、`sizeBytes`、`sha256`。
+- **C7-2** `/source-data/<version>/<category>.manifest.json` 包含 `transportSchemaVersion`（值為 `1.0.0`）、`representation`、`gameVersion`、`category`、`totalBytes`、`totalSha256`、`parts`；每個 part 包含 `index`、`path`、`offset`、`sizeBytes`、`sha256`。
   - 現況：符合；`src/build/transport.mjs:18`。
   - 檢查：`test/wp5-build.test.mjs` `InterT60_mixed_versions_preserve_transport_and_reject_corrupt_artifacts`；`test/syp391-transport.test.mjs` `UnitT30_transport_rejects_independent_corruptions`
-- **C7-3** `SHARD_THRESHOLD` 為 20,971,520 bytes；超過時使用 `.part-NNNN.bin`。
-  - 現況：符合；`src/build/transport.mjs:2`、`src/build/transport.mjs:10`。
-  - 檢查：`test/syp391-transport.test.mjs` `UnitT10_transport_boundaries_and_default_constants`；`test/syp391-transport.test.mjs` `UnitT20_transport_preserves_bytes_and_is_deterministic`
+- **C7-3** `SHARD_THRESHOLD` 為 20,971,520 bytes；超過時使用 `.part-NNNN.bin`，每片最多 20,971,520 bytes，末片可較小且空尾片遭拒；使用端須依序重組原始 bytes 後才以 UTF-8 解碼，以處理跨片字元。此重組僅適用舊 `/source-data/`，不適用 C2-3 的 `/data/`。
+  - 現況：符合；`src/build/transport.mjs:2`、`src/build/transport.mjs:13`、`src/build/transport.mjs:24`、`src/build/transport.mjs:28`、`src/build/transport.mjs:43`。
+  - 檢查：`test/syp391-transport.test.mjs` `UnitT10_transport_boundaries_and_default_constants`；`test/syp391-transport.test.mjs` `UnitT20_transport_preserves_bytes_and_is_deterministic`；`test/syp391-transport.test.mjs` `UnitT50_transport_rejects_empty_tail_even_when_all_other_checks_match`
 - **C7-4** `/source-data/` 分片數最多 9999。
-  - 現況：符合；`src/build/transport.mjs:14`。
-  - 檢查：僅人工檢查（檢視建立及驗證分片時的數量上限）
-- **C7-5** `MAX_OUTPUT_FILE_BYTES` 為 26,214,400 bytes；超過時不提供舊類別 JSON。
-  - 現況：符合；`src/build/transport.mjs:3`、`src/build/transport.mjs:11`、`src/static/verify.mjs:403`。
-  - 檢查：`test/syp391-transport.test.mjs` `UnitT10_transport_boundaries_and_default_constants`；`test/wp5-deploy.test.mjs` `InterT30_deploy_requires_oversized_legacy_URL_to_be_404`
+  - 現況：符合；建立時拒絕第 10000 片，驗證 manifest 時拒絕超過 9999 片（`src/build/transport.mjs:14`、`src/build/transport.mjs:24`）；建置、產物驗證、部署驗證與監控均呼叫（`src/build/site-data.mjs:210`、`src/build/verify.mjs:45`、`src/deploy/cloudflare.mjs:97`、`src/operations/monitor.mjs:161`）。
+  - 檢查：僅人工檢查（目前沒有測試斷言 9999 邊界；程式於建置／驗證時拒絕）
+- **C7-5** `MAX_OUTPUT_FILE_BYTES` 為 26,214,400 bytes；超過時舊類別 JSON 回傳 404；未宣告的檔案也回傳 404。
+  - 現況：符合；`src/build/transport.mjs:3`、`src/build/transport.mjs:11`、`src/static/verify.mjs:403`、`src/deploy/cloudflare.mjs:110`、`src/deploy/cloudflare.mjs:118`。
+  - 檢查：`test/syp391-transport.test.mjs` `UnitT10_transport_boundaries_and_default_constants`；`test/wp5-deploy.test.mjs` `InterT30_deploy_requires_oversized_legacy_URL_to_be_404`；`test/wp5-build.test.mjs` `InterT70_transport_HTTP_GET_and_HEAD_headers_and_missing_files`
 - **C7-6** `MAX_SOURCE_CATEGORY_BYTES` 為 33,554,432 bytes，`MAX_SOURCE_VERSION_BYTES` 為 67,108,864 bytes（四類與 current.json 合計）。
   - 現況：符合；`src/build/transport.mjs:5`、`src/build/site-data.mjs:123`。
   - 檢查：`test/syp391-transport.test.mjs` `UnitT10_transport_boundaries_and_default_constants`；`test/wp5-site-data.test.mjs` `UnitT08_source_capacity_boundaries`
