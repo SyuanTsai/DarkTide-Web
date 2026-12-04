@@ -32,9 +32,9 @@
 
 ## 索引必須包含的欄位
 
-**待定：欄位清單以 SYP-805 盤點結果為準，本草稿不決定內容。**
+**部分已定（SYP-805 留言 13859）；GamesLantern 別名欄位是否需要仍待定，以 SYP-805 查證結果為準。**
 
-下表僅記錄現況，不決定必要欄位。
+下表記錄現況欄位。
 
 | 檔案或項目 | 現況欄位 | 出處 |
 |---|---|---|
@@ -43,8 +43,14 @@
 | `domains/blessings-index.json` | `gameVersion`、`category`、`items`；item：`id`、`name`、有 family 時的 `family` 與 `mark`、`path` | `src/build/site-data.mjs:183` |
 | manifest `files[]` | `kind`、`path`、`sizeBytes`、`sha256`、`dependencies` | `src/build/site-data.mjs:133` |
 
-- **C3-1** `domains/skills-index.json`、`domains/weapons-index.json`、`domains/blessings-index.json` 與 manifest `files[]` 的必要欄位待確認。
-  - 現況：尚未符合定稿條件；現況欄位見上表及 `src/build/site-data.mjs:133`。
+- **C3-1** 索引只放定位單檔所需的英文名稱與 `path`；描述模板與參數只放單檔，不放索引。
+  - 現況：尚未符合；skills index 含 `official`、`explanation`、`values`，weapons index 含 `id`、`family`、`mark`、`seriesId`，blessings index 含 `id` 及可選 `family`、`mark`（`src/build/site-data.mjs:43`、`src/build/site-data.mjs:91`、`src/build/site-data.mjs:188`）。
+  - 檢查：待 SYP-805 落地
+- **C3-2** GamesLantern 別名欄位是否列入索引待定。
+  - 現況：尚未定案；現行索引欄位見上表（`src/build/site-data.mjs:147`、`src/build/site-data.mjs:181`、`src/build/site-data.mjs:188`）。
+  - 檢查：待 SYP-805 落地
+- **C3-3** 術語是索引層的單一發布檔，位於 `/data/<dataRevision>/domains/`，並列在該版 manifest `files[]`，包含 `sha256`。
+  - 現況：符合；`domains/terms.json` 經 `add` 加入含 `sha256` 的 manifest 列表，再置於 revision 路徑（`src/build/site-data.mjs:133`、`src/build/site-data.mjs:140`、`src/build/site-data.mjs:195`、`src/build/site-data.mjs:200`）。
   - 檢查：待 SYP-805 落地
 
 ## 驗證以單檔為單位
@@ -80,11 +86,14 @@
   - 現況：符合；`src/static/header-policy.mjs:7`、`src/static/header-policy.mjs:38`。
   - 檢查：僅人工檢查（檢視建置產物 _headers 的對應規則）
 
-**待定：不混版規則與版本指標的使用端規則以 SYP-805 結果為準**
+**待定：其餘使用端不混版細節以 SYP-805 結果為準**
 
-- **C5-5** `/version.json` 使用端的不混版規則待 SYP-805 確認。
-  - 現況：尚未定稿；現行網站版本選擇見 `web/source-client.mjs:39`。
+- **C5-5** 擴充功能以 `/version.json` 為版本指標，經該版 manifest 定位檔案，不再讀 `/source-data/current.json`。
+  - 現況：尚未符合；README 所述擴充功能仍讀 `/source-data/`（`README.md:97`）。
   - 檢查：待 SYP-805 落地
+- **C5-6** 伺服器至少同時保留目前版與前一版的 `/data/<dataRevision>/`，下一次部署才清除更舊的版本。
+  - 現況：無法由 repo 判定前一部署版是否仍可由正式網址取得；建置只從本次來源產生 revisions 並替換 `dist`，部署以新版本接收 100% 流量，但倉庫未證明雲端舊資產的服務行為（`src/build/site-data.mjs:119`、`src/build/build.mjs:32`、`src/build/build.mjs:54`、`scripts/cloudflare-deploy.mjs:50`、`wrangler.json:6`）。
+  - 檢查：待 SYP-807 落地
 
 ## 自動部署與相容性把關
 
@@ -131,6 +140,12 @@
   - 現況：尚未決定；目前仍有使用者（`src/operations/monitor.mjs:150`）。
   - 檢查：待 SYP-808 落地
 
+- **C7-10** `/source-data/current.json` 只為已安裝的舊版擴充功能保留，於等待期後由 SYP-808 移除。
+  - 現況：尚未符合；部署驗證與營運監控目前仍讀取該路徑（`src/deploy/cloudflare.mjs:99`、`src/operations/monitor.mjs:150`）。
+  - 檢查：待 SYP-808 落地
+
 ### 變更紀錄
 
 2026-12-04 SYP-809 草稿
+
+2026-12-04 併入 SYP-805 留言 13859 的決定
