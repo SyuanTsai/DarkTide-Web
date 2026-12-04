@@ -1,0 +1,136 @@
+# 資料發布契約
+
+狀態：**草稿**（SYP-809）。標示「待定」的段落在 SYP-805 完成後定稿。
+
+範圍：DarkTide-Web 是資料發布方，資料只在 Web 建置時切一次；網站與 GamesLantern 繁中助手擴充功能的目標是按需讀取同一套小檔。資料內容格式以 [DarkTide-Source-Data 的 pipeline/schema/](https://github.com/SyuanTsai/DarkTide-Source-Data/tree/main/pipeline/schema) 為準，本文件不重抄；擴充功能 repo 的文件只引用本文件。
+
+[WP5 來源驗收](wp5-source-data-acceptance.md)及[分片第三輪](syp391-source-shards-round3.md)為歷史紀錄；衝突時以本文件與現行程式為準。前者記載 3.0.0／256 KiB，現行為 3.1.0／524,288 bytes（`docs/contracts/wp5-source-data-acceptance.md:7`、`src/build/site-data.mjs:195`、`web/source-client.mjs:3`）。
+
+## 資料流程
+
+- **C1-1** Web 使用指定 Source-Data commit，在 `scripts/build.mjs` 建置時產生 `/data/<dataRevision>/manifest.json` 與 `/data/<dataRevision>/domains/...`。
+  - 現況：符合；`scripts/build.mjs:38`、`src/build/build.mjs:19`、`src/build/site-data.mjs:195`、`src/build/site-data.mjs:200`。
+  - 檢查：`test/wp5-site-data.test.mjs` `UnitT10_分檔保留完整item且雜湊大小與決定性正確`
+- **C1-2** 建置以外的任何程序都不得再切分或重組 `/data/` 資料。
+  - 現況：尚未符合目標；現有建置產出與讀取見 `src/build/site-data.mjs:133`、`web/source-client.mjs:59`，尚無全流程自動檢查。
+  - 檢查：僅人工檢查（檢視所有發布與使用端流程是否有建置外切分或重組）
+- **C1-3** 網站與擴充功能都應讀取 `/data/<dataRevision>/` 下同一套小檔。
+  - 現況：尚未符合；網站讀取見 `web/source-client.mjs:59`，README 所述擴充功能仍讀 `/source-data/`（`README.md:97`）。
+  - 檢查：待 SYP-805 落地
+
+## 使用端讀取方式
+
+- **C2-1** 使用端依 `/version.json`、manifest、domain index、按需單一分檔的順序讀取。
+  - 現況：尚未符合完整目標；網站由建置注入的版本資訊選 manifest，按路由讀 index 和分檔（`src/build/build.mjs:43`、`web/source-client.mjs:39`、`web/source-client.mjs:75`）；擴充功能待遷移。
+  - 檢查：待 SYP-805 落地
+- **C2-2** 網站路由只讀取需要的 `/data/` 分檔。
+  - 現況：符合；`web/source-client.mjs:75`。
+  - 檢查：`test/wp5-client.test.mjs` `UnitT20_路由僅讀取需要的分檔`
+- **C2-3** 使用端不得把 `/data/` 分片重組成整包後傳遞、快取或驗證。
+  - 現況：尚未符合完整目標；網站逐檔讀取（`web/source-client.mjs:59`），擴充功能待遷移（`README.md:97`）。
+  - 檢查：待 SYP-805 落地
+
+## 索引必須包含的欄位
+
+**待定：欄位清單以 SYP-805 盤點結果為準，本草稿不決定內容。**
+
+下表僅記錄現況，不決定必要欄位。
+
+| 檔案或項目 | 現況欄位 | 出處 |
+|---|---|---|
+| `domains/skills-index.json` | `gameVersion`、`category`、`schemaVersion`、`items`；item：`id`、可選 `key`、`name`、`official`、`explanation`、`values`、`path` | `src/build/site-data.mjs:43`、`src/build/site-data.mjs:147` |
+| `domains/weapons-index.json` | `schemaVersion`、`gameVersion`、`category`、`families`、`items`；item：`id`、`name`、`family`、`mark`、`seriesId`、`path` | `src/build/site-data.mjs:91`、`src/build/site-data.mjs:181` |
+| `domains/blessings-index.json` | `gameVersion`、`category`、`items`；item：`id`、`name`、有 family 時的 `family` 與 `mark`、`path` | `src/build/site-data.mjs:183` |
+| manifest `files[]` | `kind`、`path`、`sizeBytes`、`sha256`、`dependencies` | `src/build/site-data.mjs:133` |
+
+- **C3-1** `domains/skills-index.json`、`domains/weapons-index.json`、`domains/blessings-index.json` 與 manifest `files[]` 的必要欄位待確認。
+  - 現況：尚未符合定稿條件；現況欄位見上表及 `src/build/site-data.mjs:133`。
+  - 檢查：待 SYP-805 落地
+
+## 驗證以單檔為單位
+
+- **C4-1** 每個 `/data/` domain 檔以 manifest 對應的 `sizeBytes` 與 `sha256` 個別驗證。
+  - 現況：符合；`web/source-client.mjs:29`、`web/source-client.mjs:62`。
+  - 檢查：`test/wp5-site-data.test.mjs` `UnitT10_分檔保留完整item且雜湊大小與決定性正確`；`test/wp5-client.test.mjs` `UnitT10_用戶端驗證版本與分檔雜湊並拒絕損毀資料`
+- **C4-2** 網站單一 `/data/` 分檔驗證失敗只影響該筆資料。
+  - 現況：尚未確認符合；讀取失敗時移除該檔快取，載入呼叫仍可能失敗（`web/source-client.mjs:62`）。
+  - 檢查：僅人工檢查（損毀一個分檔，檢查其他資料是否仍可讀及錯誤影響範圍）
+- **C4-3** 擴充功能單一 `/data/` 分檔驗證失敗只影響該筆資料。
+  - 現況：尚未符合目標；現有擴充功能路徑見 `README.md:97`。
+  - 檢查：待 SYP-805 落地
+- **C4-4** 每個 domain 上限 `MAX_DOMAIN_BYTES` 為 16,777,216 bytes。
+  - 現況：符合；`src/build/site-data.mjs:11`、`src/build/site-data.mjs:136`。
+  - 檢查：`test/wp5-site-data.test.mjs` `UnitT10_分檔保留完整item且雜湊大小與決定性正確`
+- **C4-5** 每個網站 manifest 上限 `MAX_SOURCE_MANIFEST_BYTES` 為 524,288 bytes。
+  - 現況：符合；`web/source-client.mjs:3`、`src/build/site-data.mjs:199`。
+  - 檢查：`test/syp741-skill-shards.test.mjs` `UnitT58_monitor_rejects_oversized_source_manifests`
+
+## 版本指標與不可變路徑
+
+- **C5-1** `/version.json` 包含 `schema_version` 3、`source_data`、`package_kind`、`game_version`、`data_revision`、`build_id` 與 `game_releases`，分別表示格式、來源資料、套件種類、目前遊戲版、資料 revision、建置身分及各版指標。
+  - 現況：符合；`src/build/build.mjs:41`。
+  - 檢查：僅人工檢查（檢查建置的 version.json 與欄位來源）
+- **C5-2** `game_releases` 每項包含 `game_version`、`data_revision`、`manifest_path`、`manifest_sha256`。
+  - 現況：符合；`src/build/site-data.mjs:203`。
+  - 檢查：僅人工檢查（檢查建置的 version.json 各項指標）
+- **C5-3** `dataRevision` 是按 `path` 排序的 `files` 與 `schemaVersion`、`gameVersion`、`source` 組成物件，以兩格縮排 JSON 加 LF 的 UTF-8 bytes 計算 SHA-256，不含自身。
+  - 現況：符合；`src/build/site-data.mjs:194`、`src/static/common.mjs:70`。
+  - 檢查：僅人工檢查（依上述序列化方式重算 manifest 的 SHA-256）
+- **C5-4** `/version.json` 使用 `Cache-Control: no-cache, must-revalidate`；`/data/*` 使用 `Cache-Control: public, max-age=31536000, immutable`。
+  - 現況：符合；`src/static/header-policy.mjs:7`、`src/static/header-policy.mjs:38`。
+  - 檢查：僅人工檢查（檢視建置產物 _headers 的對應規則）
+
+**待定：不混版規則與版本指標的使用端規則以 SYP-805 結果為準**
+
+- **C5-5** `/version.json` 使用端的不混版規則待 SYP-805 確認。
+  - 現況：尚未定稿；現行網站版本選擇見 `web/source-client.mjs:39`。
+  - 檢查：待 SYP-805 落地
+
+## 自動部署與相容性把關
+
+- **C6-1** `.github/workflows/deploy.yml` 目前只接受 `workflow_dispatch`，且必須指定 40 碼小寫 Source-Data commit。
+  - 現況：符合；`.github/workflows/deploy.yml:2`、`.github/workflows/deploy.yml:23`。
+  - 檢查：`test/wp5-workflow.test.mjs` `UnitT10_正式部署只接受手動指定commit並執行前後驗證`
+- **C6-2** Cloudflare 部署先驗證 preview，才部署 production；production 失敗時依既有版本資訊嘗試回復。
+  - 現況：符合；`src/deploy/cloudflare.mjs:168`、`src/deploy/cloudflare.mjs:181`。
+  - 檢查：`test/cloudflare-deploy.test.mjs` `UnitT40_preview_precedes_production`；`test/cloudflare-deploy.test.mjs` `UnitT60_failed_production_restores_previous_version`
+- **C6-3** Source-Data 更新後應主動通知 Web 自動建置部署，手動觸發保留給回滾。
+  - 現況：尚未符合；部署入口目前為手動（`.github/workflows/deploy.yml:2`）。
+  - 檢查：待 SYP-807 落地
+- **C6-4** 部署前應以擴充功能讀取程式讀取建置結果，讀不通即不部署。
+  - 現況：尚未符合；目前工作流程見 `.github/workflows/deploy.yml:22`。
+  - 檢查：待 SYP-807 落地
+
+## 整包路徑 `/source-data/` 的退場條件
+
+- **C7-1** `/source-data/current.json` 保留來源 `data/current.json` 的原始 bytes；每版四類有 `<category>.manifest.json`。
+  - 現況：符合；`src/build/site-data.mjs:205`。
+  - 檢查：`test/wp5-build.test.mjs` `InterT60_mixed_versions_preserve_transport_and_reject_corrupt_artifacts`
+- **C7-2** `/source-data/<version>/<category>.manifest.json` 包含 `transportSchemaVersion`、`representation`、`gameVersion`、`category`、`totalBytes`、`totalSha256`、`parts`；每個 part 包含 `index`、`path`、`offset`、`sizeBytes`、`sha256`。
+  - 現況：符合；`src/build/transport.mjs:18`。
+  - 檢查：`test/wp5-build.test.mjs` `InterT60_mixed_versions_preserve_transport_and_reject_corrupt_artifacts`；`test/syp391-transport.test.mjs` `UnitT30_transport_rejects_independent_corruptions`
+- **C7-3** `SHARD_THRESHOLD` 為 20,971,520 bytes；超過時使用 `.part-NNNN.bin`。
+  - 現況：符合；`src/build/transport.mjs:2`、`src/build/transport.mjs:10`。
+  - 檢查：`test/syp391-transport.test.mjs` `UnitT10_transport_boundaries_and_default_constants`；`test/syp391-transport.test.mjs` `UnitT20_transport_preserves_bytes_and_is_deterministic`
+- **C7-4** `/source-data/` 分片數最多 9999。
+  - 現況：符合；`src/build/transport.mjs:14`。
+  - 檢查：僅人工檢查（檢視建立及驗證分片時的數量上限）
+- **C7-5** `MAX_OUTPUT_FILE_BYTES` 為 26,214,400 bytes；超過時不提供舊類別 JSON。
+  - 現況：符合；`src/build/transport.mjs:3`、`src/build/transport.mjs:11`、`src/static/verify.mjs:403`。
+  - 檢查：`test/syp391-transport.test.mjs` `UnitT10_transport_boundaries_and_default_constants`；`test/wp5-deploy.test.mjs` `InterT30_deploy_requires_oversized_legacy_URL_to_be_404`
+- **C7-6** `MAX_SOURCE_CATEGORY_BYTES` 為 33,554,432 bytes，`MAX_SOURCE_VERSION_BYTES` 為 67,108,864 bytes（四類與 current.json 合計）。
+  - 現況：符合；`src/build/transport.mjs:5`、`src/build/site-data.mjs:123`。
+  - 檢查：`test/syp391-transport.test.mjs` `UnitT10_transport_boundaries_and_default_constants`；`test/wp5-site-data.test.mjs` `UnitT08_source_capacity_boundaries`
+- **C7-7** `/source-data/` JSON 使用 `application/json; charset=utf-8`，bin 使用 `application/octet-stream`；CORS 允許 `*` 與 `GET, HEAD`；版本路徑為 `public, max-age=31536000, immutable`，current 為 `no-cache, must-revalidate`。
+  - 現況：符合；`src/build/headers.mjs:5`。
+  - 檢查：`test/wp5-build.test.mjs` `InterT70_transport_HTTP_GET_and_HEAD_headers_and_missing_files`；`test/wp5-deploy.test.mjs` `InterT40_deploy_preserves_CORS_and_cache_validation`
+- **C7-8** 只有 README 所述擴充功能、部署驗證及營運監控等目前所有使用者都不再讀 `/source-data/` 後，才能移除該路徑。
+  - 現況：尚未符合；`README.md:97`、`src/deploy/cloudflare.mjs:99`、`src/operations/monitor.mjs:150`。
+  - 檢查：待 SYP-808 落地
+- **C7-9** `/source-data/` 的退場等待期長度待使用者決定（SYP-808）。
+  - 現況：尚未決定；目前仍有使用者（`src/operations/monitor.mjs:150`）。
+  - 檢查：待 SYP-808 落地
+
+### 變更紀錄
+
+2026-12-04 SYP-809 草稿
