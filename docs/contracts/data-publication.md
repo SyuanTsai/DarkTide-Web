@@ -32,7 +32,7 @@
 
 ## 索引必須包含的欄位
 
-**部分已定（SYP-805 留言 13859）；GamesLantern 別名欄位是否需要仍待定，以 SYP-805 查證結果為準。**
+**已定（SYP-805 留言 13859 與其查證結果）：索引只放英文名稱與 `path`，不新增 GamesLantern 別名欄位（需靠別名定位的項目 0 筆）。**
 
 下表記錄現況欄位。
 
@@ -46,12 +46,12 @@
 - **C3-1** 索引只放定位單檔所需的英文名稱與 `path`；描述模板與參數只放單檔，不放索引。
   - 現況：尚未符合；skills index 含 `official`、`explanation`、`values`，weapons index 含 `id`、`family`、`mark`、`seriesId`，blessings index 含 `id` 及可選 `family`、`mark`（`src/build/site-data.mjs:43`、`src/build/site-data.mjs:91`、`src/build/site-data.mjs:188`）。
   - 檢查：待 SYP-805 落地
-- **C3-2** GamesLantern 別名欄位是否列入索引待定。
-  - 現況：尚未定案；現行索引欄位見上表（`src/build/site-data.mjs:147`、`src/build/site-data.mjs:181`、`src/build/site-data.mjs:188`）。
+- **C3-2** 索引不含 GamesLantern 別名欄位。
+  - 現況：符合；現行 `skills-index`、`weapons-index`、`blessings-index` 均未產生別名欄位，欄位分別見 `src/build/site-data.mjs:147`、`src/build/site-data.mjs:181`、`src/build/site-data.mjs:188`。
   - 檢查：待 SYP-805 落地
-- **C3-3** 術語是索引層的單一發布檔，位於 `/data/<dataRevision>/domains/`，並列在該版 manifest `files[]`，包含 `sha256`。
-  - 現況：符合；`domains/terms.json` 經 `add` 加入含 `sha256` 的 manifest 列表，再置於 revision 路徑（`src/build/site-data.mjs:133`、`src/build/site-data.mjs:140`、`src/build/site-data.mjs:195`、`src/build/site-data.mjs:200`）。
-  - 檢查：待 SYP-805 落地
+- **C3-3** 術語（`domains/terms.json` 與 `domains/term-rules.json`）是索引層的單一發布檔，位於 `/data/<dataRevision>/domains/`，並列在該版 manifest `files[]`，包含 `sha256`。
+  - 現況：符合；每個遊戲版本都加入 `domains/terms.json`；只有輸入參數 `termRules` 為 truthy 時才加入 `domains/term-rules.json`。兩者均經 `add` 產生含 `sha256` 的 rows，寫入 manifest `files[]`，並置於 revision 路徑（`src/build/site-data.mjs:119`、`src/build/site-data.mjs:133`、`src/build/site-data.mjs:138`、`src/build/site-data.mjs:140`、`src/build/site-data.mjs:157`、`src/build/site-data.mjs:195`、`src/build/site-data.mjs:200`）。
+  - 檢查：`test/wp5-site-data.test.mjs` `UnitT10_分檔保留完整item且雜湊大小與決定性正確`
 
 ## 驗證以單檔為單位
 
@@ -149,3 +149,5 @@
 2026-12-04 SYP-809 草稿
 
 2026-12-04 併入 SYP-805 留言 13859 的決定
+
+2026-12-04 依 SYP-805 查證結果定案索引欄位（不含別名）與術語檔
