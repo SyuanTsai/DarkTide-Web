@@ -43,10 +43,13 @@ export function validateSkillShardRows(rows) {
 export function projectSkillIndexItem(item, path) {
   const { archetype, tree, nodeType } = item.values ?? {};
   const { effect, effectOrigin } = item.explanation ?? {};
+  const sourceNameKey = item.source?.text?.keys?.name ?? null;
+  if (sourceNameKey !== null && typeof sourceNameKey !== 'string') throw new Error('Invalid skill source name key for ' + item.id);
   return {
     id: item.id,
     ...(item.key === undefined ? {} : { key: item.key }),
     name: item.name,
+    sourceNameKey,
     official: { zh: item.official?.zh ?? null },
     explanation: { effect: effect ?? null, ...(effectOrigin === undefined ? {} : { effectOrigin }) },
     values: {

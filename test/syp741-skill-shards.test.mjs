@@ -55,7 +55,7 @@ test('UnitT10_build_emits_one_index_and_one_verified_shard_per_skill', async () 
     assert.deepEqual(index, {
       gameVersion: pointer.game_version, category: 'skills-index', schemaVersion: skills.schemaVersion,
       items: skills.items.map(item => ({
-        id: item.id, key: item.key, name: item.name, official: { zh: item.official.zh ?? null },
+        id: item.id, key: item.key, name: item.name, sourceNameKey: item.source?.text?.keys?.name ?? null, official: { zh: item.official.zh ?? null },
         explanation: { effect: item.explanation.effect ?? null, ...Object.fromEntries(Object.entries(item.explanation).filter(([key]) => key === 'effectOrigin')) },
         values: Object.fromEntries(Object.entries(item.values).filter(([key]) => ['archetype', 'tree', 'nodeType'].includes(key))),
         path: shardPaths.get(item.id),
