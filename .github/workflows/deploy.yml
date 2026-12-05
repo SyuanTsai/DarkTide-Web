@@ -6,11 +6,17 @@ on:
         description: Source-Data full commit SHA
         required: true
         type: string
+      source_data_handoff:
+        description: Automatic Source-Data handoff
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
   group: darktide-cloudflare-production
   cancel-in-progress: false
+  queue: max
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -40,12 +46,22 @@ jobs:
           repository: SyuanTsai/DarkTide-Source-Data
           ref: ${{ inputs.source_data_commit }}
           path: .source-data
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out pinned extension reader
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: SyuanTsai/Darktide-GamesLantern-Assisted-Translation
+          ref: 08106d2f63807c181b2f7694c2614a1a7b53c857
+          path: .extension-reader
           persist-credentials: false
       - name: Install dependencies
         run: npm ci
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Test
+        env:
+          SYP807_EXTENSION_DIR: .extension-reader
         run: npm test
       - name: Build pinned production data
         env:
@@ -56,13 +72,26 @@ jobs:
           node scripts/verify-static.mjs dist
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/browser-smoke.mjs dist
+      - name: Verify extension compatibility
+        env:
+          SOURCE_DATA_COMMIT: ${{ inputs.source_data_commit }}
+        run: node scripts/verify-extension-compat.mjs dist .extension-reader $env:SOURCE_DATA_COMMIT
+      - name: Verify automatic source order
+        id: source_handoff
+        if: inputs.source_data_handoff
+        env:
+          SOURCE_DATA_COMMIT: ${{ inputs.source_data_commit }}
+        run: node scripts/verify-source-handoff.mjs .source-data .extension-reader $env:SOURCE_DATA_COMMIT
       - name: Deploy verified Cloudflare versions
+        if: ${{ !inputs.source_data_handoff || steps.source_handoff.outputs.deploy == 'true' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: node scripts/cloudflare-deploy.mjs
       - name: Verify online runtime and source.commit
+        if: ${{ !inputs.source_data_handoff || steps.source_handoff.outputs.deploy == 'true' }}
         env:
           SOURCE_DATA_COMMIT: ${{ inputs.source_data_commit }}
         run: node scripts/cloudflare-runtime-smoke.mjs --origin https://darktide.tw-syuan.com --source-data-commit $env:SOURCE_DATA_COMMIT
       - name: Verify online browser
+        if: ${{ !inputs.source_data_handoff || steps.source_handoff.outputs.deploy == 'true' }}
         run: node scripts/browser-smoke.mjs dist --origin https://darktide.tw-syuan.com
