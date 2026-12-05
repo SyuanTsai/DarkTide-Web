@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadSourceData, CATEGORIES } from '../src/build/source-data.mjs';
-import { buildSiteData, MAX_DOMAIN_BYTES, boundedShardPaths, weaponFamilyPaths } from '../src/build/site-data.mjs';
+import { buildSiteData, MAX_DOMAIN_BYTES, boundedShardPaths, weaponFamilyPaths, validateSkillShardMapping } from '../src/build/site-data.mjs';
 import { sha256 } from '../src/static/common.mjs';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
@@ -59,6 +59,56 @@ test('UnitT10_分檔保留完整item且雜湊大小與決定性正確', async ()
     assert.equal(manifest.files.some(f=>f.kind==='game-changes'), pointer.game_version==='9.9.2');
   }
   for (const [name, bytes] of source.rawFiles) assert.deepEqual(a.files.get(`source-data/${name}`), bytes);
+});
+
+// Scenario: Skills share a source name key or omit it, and each published index row is checked against its shard.
+// Purpose: Preserve exact keys and paths while rejecting missing, swapped, or fabricated index values.
+test('UnitT11_技能來源名稱鍵保留重複與缺值並逐筆驗證', async () => {
+  // Given
+  const source = await loadSourceData({ directory: fileURLToPath(new URL('./fixtures/source-data/', import.meta.url)), fixture: true });
+  const skills = source.dataByVersion[source.current.gameVersion].skills.items;
+  const original = structuredClone(skills[0]);
+  skills.splice(0, skills.length, ...[0, 1, 2, 3, 4].map(i => ({ ...structuredClone(original), id: `skill-${i}` })));
+  skills[0].source = { text: { keys: { name: ' loc_shared ' } } };
+  skills[1].source = { text: { keys: { name: ' loc_shared ' } } };
+  skills[2].source = { text: { keys: { name: 'loc_other' } } };
+  skills[3].source = { text: { keys: { name: null } } };
+  delete skills[4].source;
+  // When
+  const bundle = buildSiteData({ source });
+  const pointer = bundle.pointers.find(p => p.game_version === source.current.gameVersion);
+  const prefix = `data/${pointer.data_revision}/`;
+  const read = path => JSON.parse(bundle.files.get(prefix + path));
+  const manifest = read('manifest.json');
+  const index = read('domains/skills-index.json');
+  // Then
+  assert.deepEqual(index.items.map(item => item.sourceNameKey), [' loc_shared ', ' loc_shared ', 'loc_other', null, null]);
+  assert.equal(new Set(index.items.map(item => item.path)).size, skills.length);
+  for (const [i, item] of index.items.entries()) {
+    assert.deepEqual(item.name, skills[i].name);
+    assert.deepEqual(read(item.path).items, [skills[i]]);
+    assert.equal(item.path, boundedShardPaths('skills', [skills[i].id]).get(skills[i].id));
+  }
+  const validate = items => validateSkillShardMapping(manifest.files, path => path === 'domains/skills-index.json' ? { ...index, items } : read(path));
+  assert.doesNotThrow(() => validate(index.items));
+  for (const corrupt of [item => { delete item.sourceNameKey; }, item => { item.sourceNameKey = 'loc_other'; }, item => { item.sourceNameKey = 'invented'; }]) {
+    const items = structuredClone(index.items);
+    corrupt(items[0]);
+    assert.throws(() => validate(items), /Invalid skill shard index projection/);
+  }
+});
+
+// Scenario: A source skill contains a non-string name key instead of a string or null.
+// Purpose: Reject malformed source data rather than publishing it as a usable lookup key.
+test('UnitT12_技能來源名稱鍵型別無效時拒絕建置', async () => {
+  // Given
+  const source = await loadSourceData({ directory: fileURLToPath(new URL('./fixtures/source-data/', import.meta.url)), fixture: true });
+  const skill = source.dataByVersion[source.current.gameVersion].skills.items[0];
+  for (const invalid of [42, false, {}, []]) {
+    skill.source = { text: { keys: { name: invalid } } };
+    // When / Then
+    assert.throws(() => buildSiteData({ source }), /Invalid skill source name key/);
+  }
 });
 
 // Scenario: First fixture version receives the exact frozen W12 domain.

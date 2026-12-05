@@ -45,20 +45,20 @@
 
 ## 索引必須包含的欄位
 
-**已定（SYP-805 留言 13859 與其查證結果）：索引只放英文名稱與 `path`，不新增 GamesLantern 別名欄位（需靠別名定位的項目 0 筆）。**
+索引以英文名稱與 `path` 定位單檔。技能索引另提供 `sourceNameKey`，供描述中的來源名稱引用定位。SYP-805 的查證確認頁面項目無須新增 GamesLantern 別名欄位。
 
 下表記錄現況欄位。
 
 | 檔案或項目 | 現況欄位 | 出處 |
 |---|---|---|
-| `domains/skills-index.json` | `gameVersion`、`category`、`schemaVersion`、`items`；item：`id`、可選 `key`、`name`、`official`、`explanation`、`values`、`path` | `src/build/site-data.mjs:43`、`src/build/site-data.mjs:147` |
-| `domains/weapons-index.json` | `schemaVersion`、`gameVersion`、`category`、`families`、`items`；item：`id`、`name`、`family`、`mark`、`seriesId`、`path` | `src/build/site-data.mjs:91`、`src/build/site-data.mjs:181` |
-| `domains/blessings-index.json` | `gameVersion`、`category`、`items`；item：`id`、`name`、有 family 時的 `family` 與 `mark`、`path` | `src/build/site-data.mjs:188`、`src/build/site-data.mjs:190` |
-| manifest `files[]` | `kind`、`path`、`sizeBytes`、`sha256`、`dependencies` | `src/build/site-data.mjs:133` |
+| `domains/skills-index.json` | `gameVersion`、`category`、`schemaVersion`、`items`；item：`id`、可選 `key`、`name`、`sourceNameKey`、`official`、`explanation`、`values`、`path` | `src/build/site-data.mjs:43`、`src/build/site-data.mjs:150` |
+| `domains/weapons-index.json` | `schemaVersion`、`gameVersion`、`category`、`families`、`items`；item：`id`、`name`、`family`、`mark`、`seriesId`、`path` | `src/build/site-data.mjs:94`、`src/build/site-data.mjs:184` |
+| `domains/blessings-index.json` | `gameVersion`、`category`、`items`；item：`id`、`name`、有 family 時的 `family` 與 `mark`、`path` | `src/build/site-data.mjs:191`、`src/build/site-data.mjs:193` |
+| manifest `files[]` | `kind`、`path`、`sizeBytes`、`sha256`、`dependencies` | `src/build/site-data.mjs:136` |
 
-- **C3-1** 索引只放定位單檔所需的英文名稱與 `path`；描述模板與參數只放單檔，不放索引。
-  - 現況：尚未符合；skills index 含 `id`、可選 `key`、`official`、`explanation`、`values`，weapons index 含頂層 `families` 與 item 的 `id`、`family`、`mark`、`seriesId`，blessings index 含 `id` 及可選 `family`、`mark`；三者 item 的 `name` 含 `zh`／`origin`（`src/build/site-data.mjs:43`、`src/build/site-data.mjs:91`、`src/build/site-data.mjs:188`）。
-  - 檢查：待 SYP-805 落地
+- **C3-1** 索引包含定位單檔所需的英文名稱與 `path`。技能索引的 `sourceNameKey` 取自 `source.text.keys.name`，逐字保留來源字串，缺值或 `null` 發布為 `null`。重複鍵保留各筆及其 `path`。此欄位用於技能來源名稱引用。英文描述模板與參數資料由單檔提供。
+  - 現況：技能索引在 Web 建置時計算 `sourceNameKey` 並逐筆對照明細。既有顯示欄位見上表（`src/build/site-data.mjs:43`、`src/build/site-data.mjs:66`）。
+  - 檢查：`test/wp5-site-data.test.mjs` `UnitT11_技能來源名稱鍵保留重複與缺值並逐筆驗證`、`UnitT12_技能來源名稱鍵型別無效時拒絕建置`。
 - **C3-2** 索引不含 GamesLantern 別名欄位。
   - 現況：符合；現行 `skills-index`、`weapons-index`、`blessings-index` 均未產生別名欄位，欄位分別見 `src/build/site-data.mjs:43`、`src/build/site-data.mjs:147`、`src/build/site-data.mjs:91`、`src/build/site-data.mjs:181`、`src/build/site-data.mjs:188`、`src/build/site-data.mjs:190`。
   - 檢查：待 SYP-805 落地
