@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import YAML from 'yaml';
 // Scenario: Inspect the production workflow as structured YAML.
 // Purpose: Keep deployment manually pinned and gate it with tests and online commit verification.
-test('UnitT10_正式部署只接受手動指定commit並執行前後驗證', async () => {
+test('UnitT10_正式部署可由API或手動workflow_dispatch指定commit並執行前後驗證', async () => {
   const workflow=YAML.parse(await readFile(new URL('../.github/workflows/deploy.yml',import.meta.url),'utf8'));
   assert.ok(!JSON.stringify(workflow).includes('retained-name-inputs'));
   assert.deepEqual(Object.keys(workflow.on),['workflow_dispatch']);assert.equal(workflow.on.workflow_dispatch.inputs.source_data_commit.required,true);

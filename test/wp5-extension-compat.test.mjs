@@ -30,4 +30,3 @@ test('InterT10_extension_reader_accepts_all_versions_and_rejects_isolated_corrup
   await writeFile(file,changed); const result=run(); await writeFile(file,original); assert.notEqual(result.status,0,label);
  }
 });
-

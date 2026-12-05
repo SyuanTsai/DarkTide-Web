@@ -112,7 +112,7 @@
 
 - **C6-1** `.github/workflows/deploy.yml` 目前只接受 `workflow_dispatch`，且必須指定 40 碼小寫 Source-Data commit。
   - 現況：保留單一手動入口，可指定完整 commit 以回滾；Source-Data 通知也使用相同入口與輸入。
-  - 檢查：`test/wp5-workflow.test.mjs` `UnitT10_正式部署只接受手動指定commit並執行前後驗證`
+  - 檢查：`test/wp5-workflow.test.mjs` `UnitT10_正式部署可由API或手動workflow_dispatch指定commit並執行前後驗證`
 - **C6-2** Cloudflare 部署先驗證 preview，才部署 production；production 失敗時依既有版本資訊嘗試回復。
   - 現況：符合；`src/deploy/cloudflare.mjs:168`、`src/deploy/cloudflare.mjs:181`。
   - 檢查：`test/cloudflare-deploy.test.mjs` `UnitT40_preview_precedes_production`；`test/cloudflare-deploy.test.mjs` `UnitT60_failed_production_restores_previous_version`
