@@ -17,4 +17,22 @@ test('UnitT10_正式部署只接受手動指定commit並執行前後驗證', asy
   for(const step of steps.filter(s=>s.uses?.startsWith('actions/')))assert.match(step.uses,/@[0-9a-f]{40}$/);
   const ci=YAML.parse(await readFile(new URL('../.github/workflows/static-ci.yml',import.meta.url),'utf8'));assert.ok(!JSON.stringify(ci).includes('retained-name-inputs'));assert.ok(ci.on.pull_request===null);assert.ok(ci.on.push);
   assert.equal(ci.jobs['static-package']['runs-on'],'ubuntu-latest');assert.equal(ci.jobs['static-package'].steps.filter(s=>s.run?.includes('cloudflare-deploy')).length,0);
+  for (const job of [workflow.jobs.deploy, ci.jobs['static-package']]) {
+    const reader=job.steps.find(s=>s.with?.repository==='SyuanTsai/Darktide-GamesLantern-Assisted-Translation');
+    assert.equal(reader.with.ref,'08106d2f63807c181b2f7694c2614a1a7b53c857');
+    assert.equal(reader.with.path,'.extension-reader');assert.equal(reader.with['persist-credentials'],false);
+    const testStep=job.steps.find(s=>s.run==='npm test');assert.equal(testStep.env.SYP807_EXTENSION_DIR,'.extension-reader');
+    assert.ok(job.steps.indexOf(reader)<job.steps.indexOf(testStep));
+  }
+});
+
+// Scenario: The deployment gate is moved after deployment or configured to continue on error.
+// Purpose: The deployment configuration rejects any bypass of the compatibility gate.
+test('UnitT20_部署設定拒絕繞過相容性檢查', async () => {
+ const {assertDeployWorkflow}=await import('../scripts/verify-deploy-config.mjs');
+ const original=YAML.parse(await readFile(new URL('../.github/workflows/deploy.yml',import.meta.url),'utf8'));
+ assert.doesNotThrow(()=>assertDeployWorkflow(original));
+ for(const mutate of [steps=>{const i=steps.findIndex(s=>s.run?.includes('verify-extension-compat.mjs'));steps.push(...steps.splice(i,1));},steps=>{steps.find(s=>s.run?.includes('verify-extension-compat.mjs'))['continue-on-error']=true;}]) {
+  const bad=structuredClone(original);mutate(bad.jobs.deploy.steps);assert.throws(()=>assertDeployWorkflow(bad));
+ }
 });

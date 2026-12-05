@@ -20,6 +20,22 @@ export function assertDeployWorkflow(workflow){
  assert.equal(workflow.concurrency['cancel-in-progress'],false);
  assert.equal(workflow.jobs.deploy.environment,'production');
  assert.ok(JSON.stringify(workflow.jobs.deploy).includes('secrets.CLOUDFLARE_API_TOKEN'));
+ const steps=workflow.jobs.deploy.steps;
+ const pinned=steps.find(s=>s.with?.repository==='SyuanTsai/Darktide-GamesLantern-Assisted-Translation');
+ assert.equal(pinned?.uses,'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803');
+ assert.equal(pinned.with.ref,'08106d2f63807c181b2f7694c2614a1a7b53c857');
+ assert.equal(pinned.with.path,'.extension-reader'); assert.equal(pinned.with['persist-credentials'],false);
+ const index=command=>steps.findIndex(s=>s.run?.includes(command));
+ const staticIndex=index('scripts/verify-static.mjs dist'), browserIndex=index('scripts/browser-smoke.mjs dist');
+ const gateIndex=index('scripts/verify-extension-compat.mjs'), deployIndex=index('scripts/cloudflare-deploy.mjs');
+ assert.ok(staticIndex>=0 && browserIndex>=staticIndex && gateIndex>browserIndex && deployIndex>gateIndex);
+ const gate=steps[gateIndex]; assert.equal(gate.run.trim(),'node scripts/verify-extension-compat.mjs dist .extension-reader $env:SOURCE_DATA_COMMIT');
+ assert.equal(gate.env.SOURCE_DATA_COMMIT,'${{ inputs.source_data_commit }}');
+ for (const step of [steps[staticIndex], steps[browserIndex], gate, steps[deployIndex]]) { assert.ok(!step.if && !step['continue-on-error']); }
+ assert.ok(!workflow.jobs.deploy.if && !workflow.jobs.deploy['continue-on-error']);
+ assert.ok(steps.indexOf(pinned)<gateIndex);
+ assert.equal(steps.findIndex(s=>JSON.stringify(s).includes('secrets.CLOUDFLARE_API_TOKEN')),deployIndex);
+
 }
 
 async function main(){
