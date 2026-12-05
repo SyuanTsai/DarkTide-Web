@@ -20,7 +20,7 @@
 
 - **C1-4** 技能與祝福每筆 item 各一檔；武器依 `seriesId` 彙整為 `weapon-family` 分檔，每檔保留其所有完整 Source-Data item。
   - 現況：符合；技能與祝福逐筆分檔，武器依系列彙整原 item（`src/build/site-data.mjs:144`、`src/build/site-data.mjs:178`、`src/build/site-data.mjs:187`）。
-  - 檢查：`test/wp5-site-data.test.mjs` `UnitT10_分檔保留完整item且雜湊大小與決定性正確`
+  - 檢查：`test/wp5-site-data.test.mjs` `UnitT10_分檔保留完整item且雜湊大小與決定性正確`；`test/syp741-skill-shards.test.mjs` `UnitT10_build_emits_one_index_and_one_verified_shard_per_skill`；`test/wp5-build.test.mjs` `InterT10_完整建置與分檔契約檢查`；`test/wp5-build.test.mjs` `InterT06_長祝福ID完整建置與用戶端讀取`（依序驗完整 item、技能逐筆分檔、經 verifyStaticPackage 驗 weapon seriesId、間接驗兩個長 ID 的祝福索引和讀取；祝福逐筆分檔總則仍需人工核對）
 - **C1-5** manifest 的 `source` 包含 `repository`、`commit`、`dataSchemaVersion`、`textBatch`，其中 `repository` 固定為 `SyuanTsai/DarkTide-Source-Data`。
   - 現況：符合；欄位由 Source-Data repository、指定 commit 與技能資料帶入（`src/build/site-data.mjs:195`）；產物驗證會檢查 `repository` 固定值與 `commit` 格式（`src/build/verify.mjs:25`）。
   - 檢查：`test/wp5-build.test.mjs` `InterT10_完整建置與分檔契約檢查`（經 `verifyStaticPackage` 執行上述檢查；`dataSchemaVersion`、`textBatch` 與來源值逐欄一致性仍需人工核對）
@@ -104,9 +104,9 @@
 - **C5-5** 擴充功能以 `/version.json` 為版本指標，經該版 manifest 定位檔案，不再讀 `/source-data/current.json`。
   - 現況：尚未符合；README 所述擴充功能仍讀 `/source-data/`（`README.md:97`）。
   - 檢查：待 SYP-805 落地
-- **C5-6** 正式站只保證目前版的 `/data/<dataRevision>/`；部署後舊 revision 的單筆詳情檔可能回 HTTP 404。該錯誤只影響該筆；同頁沿用固定 revision 和已驗證的 manifest，不用新版資料補讀，下一頁才可換版。
-  - 現況：建置只從本次來源產生 revisions 並替換 `dist`；部署以新版本接收 100% 流量，但 repo 無法證明雲端舊資產的服務行為。擴充功能現況見 C4-3（`src/build/site-data.mjs:119`、`src/build/build.mjs:32`、`src/build/build.mjs:54`、`scripts/cloudflare-deploy.mjs:50`、`wrangler.json:6`）。
-  - 檢查：僅人工檢查（核對部署後正式站目前版路徑；舊 revision 可能回 404，頁面行為的未來自動檢查見 C4-3）
+- **C5-6** 正式站只保證目前部署的 `/version.json` 所列 `game_releases` 全部 revision；先前部署世代的 revision 不保證保留。部署後舊 revision 的單筆詳情檔可能回 HTTP 404，該錯誤只影響該筆；同頁沿用固定 revision 和已驗證的 manifest，不用新版資料補讀，下一頁才可換版。
+  - 現況：建置只從本次來源產生 revisions 並替換 `dist`；部署以新版本接收 100% 流量，但 repo 無法證明雲端舊資產的服務行為。擴充功能現況見 C4-3（`src/build/site-data.mjs:119`、`src/build/build.mjs:32`、`src/build/build.mjs:57`、`scripts/cloudflare-deploy.mjs:50`、`wrangler.json:6`）。
+  - 檢查：僅人工檢查（核對部署後正式站 `/version.json` 所列各遊戲版 revision 路徑；不宣稱已驗證舊路徑 404，頁面行為的未來自動檢查見 C4-3）
 
 ## 自動部署與相容性把關
 
@@ -137,9 +137,9 @@
 - **C7-4** `/source-data/` 分片數最多 9999。
   - 現況：符合；建立時拒絕第 10000 片，驗證 manifest 時拒絕超過 9999 片（`src/build/transport.mjs:14`、`src/build/transport.mjs:24`）；建置、產物驗證、部署驗證與監控均呼叫（`src/build/site-data.mjs:210`、`src/build/verify.mjs:45`、`src/deploy/cloudflare.mjs:97`、`src/operations/monitor.mjs:161`）。
   - 檢查：僅人工檢查（目前沒有測試斷言 9999 邊界；程式於建置／驗證時拒絕）
-- **C7-5** `MAX_OUTPUT_FILE_BYTES` 為 26,214,400 bytes，未宣告的檔案回傳 404。原始 JSON 不超過 `SHARD_THRESHOLD`（20,971,520 bytes）時，只提供原 JSON 作單一 part；超過 `SHARD_THRESHOLD` 且不超過 `MAX_OUTPUT_FILE_BYTES` 時，同時提供 `.part-NNNN.bin` 分片與原 JSON；超過 `MAX_OUTPUT_FILE_BYTES` 時只提供分片，原 JSON 回傳 404。
+- **C7-5** `MAX_OUTPUT_FILE_BYTES` 為 26,214,400 bytes（25 MiB），未宣告的檔案回傳 404。原始 JSON 不超過 `SHARD_THRESHOLD`（20,971,520 bytes）時，只提供原 JSON 作單一 part；超過 `SHARD_THRESHOLD` 且不超過 `MAX_OUTPUT_FILE_BYTES` 時，同時提供 `.part-NNNN.bin` 分片與原 JSON（剛好 25 MiB 仍提供原 JSON）；超過 `MAX_OUTPUT_FILE_BYTES` 時只提供分片，原 JSON 回傳 404。任何已發布遊戲版的一個分類原始 JSON 超過 25 MiB，仍直接讀該 JSON 的舊擴充功能就會失敗，必須在 Web 發布前升級至支援分片的版本。升級順序須人工核對。本條是單一分類大小門檻，與 C5-6 的部署世代保留保證，以及 SYP-808 的整條 `/source-data/` 路徑退場及等待期互相獨立；退場仍須符合 C7-8 至 C7-10 的前提。
   - 現況：符合；`src/build/transport.mjs:3`、`src/build/transport.mjs:11`、`src/static/verify.mjs:403`、`src/deploy/cloudflare.mjs:110`、`src/deploy/cloudflare.mjs:118`。（容量區間以小型注入閾值驗證，未實際配置 25 MiB payload。）
-  - 檢查：`test/syp391-transport.test.mjs` `UnitT10_transport_boundaries_and_default_constants`；`test/wp5-deploy.test.mjs` `InterT30_deploy_requires_oversized_legacy_URL_to_be_404`；`test/wp5-build.test.mjs` `InterT70_transport_HTTP_GET_and_HEAD_headers_and_missing_files`
+  - 檢查：`test/syp391-transport.test.mjs` `UnitT10_transport_boundaries_and_default_constants`；`test/wp5-deploy.test.mjs` `InterT30_deploy_requires_oversized_legacy_URL_to_be_404`；`test/wp5-build.test.mjs` `InterT70_transport_HTTP_GET_and_HEAD_headers_and_missing_files`（測試／驗證對應門檻與 HTTP／檔案行為；超過 25 MiB 的舊擴充功能升級先於 Web 發布須人工核對）
 - **C7-6** `MAX_SOURCE_CATEGORY_BYTES` 為 33,554,432 bytes，`MAX_SOURCE_VERSION_BYTES` 為 67,108,864 bytes（四類與 current.json 合計）；任一上限超限時建置失敗。
   - 現況：符合；`src/build/transport.mjs:5`、`src/build/site-data.mjs:123`。
   - 檢查：`test/syp391-transport.test.mjs` `UnitT10_transport_boundaries_and_default_constants`；`test/wp5-site-data.test.mjs` `UnitT08_source_capacity_boundaries`
@@ -168,3 +168,5 @@
 2026-12-04 處理第二層 review 第 1 輪
 
 2026-12-05 依 SYP-809 #13984 修訂正式站 revision 保證與固定版單筆 404 行為
+
+2026-12-05 依 SYP-809 fix7 補充分檔相容門檻、revision 範圍及檢查覆蓋

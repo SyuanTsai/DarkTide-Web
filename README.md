@@ -101,4 +101,4 @@ npm run smoke:browser
 正式部署由 `.github/workflows/deploy.yml` 的 workflow_dispatch 觸發，需明確輸入 Source-Data commit；使用 production environment 與既有 Cloudflare versions upload／deploy、預覽驗證及回復流程。部署後核對線上 manifest 的 source.commit，再執行線上 browser smoke。PR／push 的 static-ci 只執行測試、fixture 建置與 smoke，不部署。此工作未觸發部署或 push。部署契約見[自動部署與相容性把關](docs/contracts/data-publication.md#自動部署與相容性把關)。
 
 
-舊資料傳輸方式見[資料發布契約](docs/contracts/data-publication.md)。擴充功能須先升級，才能發布不再提供舊整包的 Web 版本。
+舊資料傳輸相容門檻見[資料發布契約 C7-5](docs/contracts/data-publication.md#整包路徑-source-data-的退場條件)：任何已發布遊戲版的一個分類原始 JSON 超過 25 MiB 後，原 JSON 會回 HTTP 404；仍直接讀取原 JSON 的舊擴充功能必須在 Web 發布前升級至支援分片的版本。
