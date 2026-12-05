@@ -20,11 +20,20 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Check out pinned extension reader
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: SyuanTsai/Darktide-GamesLantern-Assisted-Translation
+          ref: 08106d2f63807c181b2f7694c2614a1a7b53c857
+          path: .extension-reader
+          persist-credentials: false
       - name: Install locked dependencies
         run: npm ci
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Test
+        env:
+          SYP807_EXTENSION_DIR: .extension-reader
         run: npm test
       - name: Build Source-Data fixture
         run: npm run build:fixture
