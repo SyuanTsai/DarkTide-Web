@@ -75,7 +75,7 @@
   - 現況：符合；單筆技能或祝福詳情分檔失敗影響讀取該筆的呼叫；索引檔失敗影響需要該索引的呼叫；`weapon-family` 分檔失敗影響讀取該系列的呼叫，該檔可包含多個型號。其他呼叫是否成功仍取決於其所需檔案（`web/source-client.mjs:56`、`web/source-client.mjs:63`、`web/source-client.mjs:74`、`web/source-client.mjs:75`、`web/source-client.mjs:80`、`web/source-client.mjs:82`、`web/source-client.mjs:96`、`web/source-client.mjs:102`）。
   - 檢查：僅人工檢查（分別損毀詳情、索引與武器系列檔，檢查錯誤、快取與其他讀取）
 - **C4-3** 擴充功能單一 `/data/` 分檔驗證失敗只影響該筆資料。
-  - 現況：尚未符合目標；現有擴充功能路徑見 `README.md:97`。正式站只保證目前版的 `/data/<dataRevision>/`；部署後舊 revision 的單筆詳情檔可能回 HTTP 404。頁面固定 revision 時，該次單筆讀取失敗只影響相應資料；同頁繼續使用固定 revision 及已驗證的 manifest，不以新 manifest 或單檔補讀。下一頁才可改用新版。索引、manifest、武器系列檔等其他失敗的隔離標準待 SYP-805 定稿。
+  - 現況：尚未符合目標；現有擴充功能路徑見 `README.md:97`。固定 revision 單筆詳情檔 404 依 C5-6；索引、manifest、武器系列檔等其他失敗的隔離標準待 SYP-805 定稿。
   - 檢查：待 SYP-805 落地（注入固定版單筆詳情檔 404，確認只影響該筆、同頁不切換 revision，下一頁才可使用新版；其他檔案失敗的隔離依 SYP-805 定稿）
 - **C4-4** 每個 domain 上限 `MAX_DOMAIN_BYTES` 為 16,777,216 bytes，超限時建置失敗。
   - 現況：符合；`src/build/site-data.mjs:11`、`src/build/site-data.mjs:136`。
@@ -104,9 +104,9 @@
 - **C5-5** 擴充功能以 `/version.json` 為版本指標，經該版 manifest 定位檔案，不再讀 `/source-data/current.json`。
   - 現況：尚未符合；README 所述擴充功能仍讀 `/source-data/`（`README.md:97`）。
   - 檢查：待 SYP-805 落地
-- **C5-6** 正式站只保證目前版的 `/data/<dataRevision>/`。
-  - 現況：部署後，頁面固定的舊 revision 之單筆詳情檔可能回 HTTP 404。該錯誤僅影響相應讀取；頁面繼續使用固定 revision 及已驗證的 manifest，同頁不改用新 manifest，也不以單檔補讀。下一頁才可換版。建置只從本次來源產生 revisions 並替換 `dist`，repo 無法證明雲端舊資產的服務行為（`src/build/site-data.mjs:119`、`src/build/build.mjs:32`、`src/build/build.mjs:54`、`scripts/cloudflare-deploy.mjs:50`、`wrangler.json:6`）。
-  - 檢查：人工檢查部署後正式站的目前版路徑；確認舊 revision 不列入保證且可能回 404。頁面固定版 404 與下一頁換版行為待 SYP-805 自動測試
+- **C5-6** 正式站只保證目前版的 `/data/<dataRevision>/`；部署後舊 revision 的單筆詳情檔可能回 HTTP 404。該錯誤只影響該筆；同頁沿用固定 revision 和已驗證的 manifest，不用新版資料補讀，下一頁才可換版。
+  - 現況：建置只從本次來源產生 revisions 並替換 `dist`；部署以新版本接收 100% 流量，但 repo 無法證明雲端舊資產的服務行為。擴充功能現況見 C4-3（`src/build/site-data.mjs:119`、`src/build/build.mjs:32`、`src/build/build.mjs:54`、`scripts/cloudflare-deploy.mjs:50`、`wrangler.json:6`）。
+  - 檢查：僅人工檢查（核對部署後正式站目前版路徑；舊 revision 可能回 404，頁面行為的未來自動檢查見 C4-3）
 
 ## 自動部署與相容性把關
 
