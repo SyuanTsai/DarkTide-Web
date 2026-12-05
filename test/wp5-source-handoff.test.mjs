@@ -47,7 +47,7 @@ test('InterT30_pinned_reader_rejects_corrupted_manifest_and_revision',{skip:!rea
  const dist=path.join(temp,'dist'),version=JSON.parse(await readFile(path.join(dist,'version.json')));
  const pointer=version.game_releases.find(row=>row.game_version===version.game_version);
  const versionBytes=await readFile(path.join(dist,'version.json')),manifestBytes=await readFile(path.join(dist,pointer.manifest_path.slice(1)));
- const {ORIGIN}=createRequire(import.meta.url)(path.join(reader,'extension/shared/loader.js'));
+ const {ORIGIN}=createRequire(import.meta.url)(path.resolve(reader,'extension/shared/loader.js'));
  const fetchFor=(v,m)=>async request=>{const url=new URL(request);assert.equal(url.origin,ORIGIN);const bytes=url.pathname==='/version.json'?v:m;const r=new Response(bytes,{headers:{'content-type':'application/json'}});return {ok:r.ok,status:r.status,redirected:false,url:url.href,headers:r.headers,body:r.body};};
  assert.ok((await readLiveRelease(reader,fetchFor(versionBytes,manifestBytes))).manifest.source.commit);
  const altered=Buffer.from(manifestBytes);altered[20]^=1;
