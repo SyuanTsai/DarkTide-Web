@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import YAML from 'yaml';
 // Scenario: Inspect the production workflow as structured YAML.
-// Purpose: Keep deployment manually pinned and gate it with tests and online commit verification.
+// Purpose: Keep API and manual deployment pinned and gate both with tests and online commit verification.
 test('UnitT10_正式部署可由API或手動workflow_dispatch指定commit並執行前後驗證', async () => {
   const workflow=YAML.parse(await readFile(new URL('../.github/workflows/deploy.yml',import.meta.url),'utf8'));
   assert.ok(!JSON.stringify(workflow).includes('retained-name-inputs'));
@@ -34,5 +34,16 @@ test('UnitT20_部署設定拒絕繞過相容性檢查', async () => {
  assert.doesNotThrow(()=>assertDeployWorkflow(original));
  for(const mutate of [steps=>{const i=steps.findIndex(s=>s.run?.includes('verify-extension-compat.mjs'));steps.push(...steps.splice(i,1));},steps=>{steps.find(s=>s.run?.includes('verify-extension-compat.mjs'))['continue-on-error']=true;}]) {
   const bad=structuredClone(original);mutate(bad.jobs.deploy.steps);assert.throws(()=>assertDeployWorkflow(bad));
+ }
+});
+
+// Scenario: Automatic handoff runs inside the production queue and only guarded steps may deploy.
+// Purpose: Preserve manual rollback and prevent a stale automatic run from deploying or bypassing checks.
+test('UnitT30_automatic_handoff_queue_and_manual_bypass_are_guarded', async () => {
+ const {assertDeployWorkflow}=await import('../scripts/verify-deploy-config.mjs');
+ const workflow=YAML.parse(await readFile(new URL('../.github/workflows/deploy.yml',import.meta.url),'utf8'));
+ assert.doesNotThrow(()=>assertDeployWorkflow(workflow));
+ for(const mutate of [w=>{delete w.concurrency.queue;},w=>{w.jobs.deploy.steps.find(s=>s.id==='source_handoff').if='always()';},w=>{w.jobs.deploy.steps.find(s=>s.run?.includes('cloudflare-deploy.mjs')).if='always()';},w=>{w.jobs.deploy.steps.find(s=>s.with?.repository==='SyuanTsai/DarkTide-Source-Data').with['fetch-depth']=1;}]) {
+  const bad=structuredClone(workflow);mutate(bad);assert.throws(()=>assertDeployWorkflow(bad));
  }
 });

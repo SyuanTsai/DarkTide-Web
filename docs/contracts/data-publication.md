@@ -111,16 +111,16 @@
 ## 自動部署與相容性把關
 
 - **C6-1** `.github/workflows/deploy.yml` 目前只接受 `workflow_dispatch`，且必須指定 40 碼小寫 Source-Data commit。
-  - 現況：保留單一手動入口，可指定完整 commit 以回滾；Source-Data 通知也使用相同入口與輸入。
+  - 現況：保留單一入口，可手動指定完整 commit 回滾；自動通知另帶選填布林 `source_data_handoff=true`。兩者使用同一 production 鎖及完整佇列。
   - 檢查：`test/wp5-workflow.test.mjs` `UnitT10_正式部署可由API或手動workflow_dispatch指定commit並執行前後驗證`
 - **C6-2** Cloudflare 部署先驗證 preview，才部署 production；production 失敗時依既有版本資訊嘗試回復。
   - 現況：符合；`src/deploy/cloudflare.mjs:168`、`src/deploy/cloudflare.mjs:181`。
   - 檢查：`test/cloudflare-deploy.test.mjs` `UnitT40_preview_precedes_production`；`test/cloudflare-deploy.test.mjs` `UnitT60_failed_production_restores_previous_version`
 - **C6-3** Source-Data 更新後應主動通知 Web 自動建置部署，手動觸發保留給回滾。
-  - 現況：Web 接受 Source-Data 透過 `workflow_dispatch` 傳入的完整 commit；來源端通知需另行部署啟用。
-  - 檢查：`test/wp5-workflow.test.mjs` 與 `npm run verify:deploy-config`
+  - 現況：Web 接受 Source-Data 傳入的完整 commit；自動候選僅在它是已部署 commit 的嚴格後代時發布，相同或較舊則略過；讀取或歷史無法驗證時停止。來源端通知需另行部署啟用。
+  - 檢查：`test/wp5-source-handoff.test.mjs`、`test/wp5-workflow.test.mjs` 與 `npm run verify:deploy-config`
 - **C6-4** 部署前應以擴充功能讀取程式讀取建置結果，讀不通即不部署。
-  - 現況：建置及既有檢查後、Cloudflare 部署前，固定擴充功能合併提交 `08106d2f63807c181b2f7694c2614a1a7b53c857` 的正式 reader，檢查預設及其他版本的索引、術語、規則及每個非空域最多一個明細；核對 manifest 的 Source-Data commit。失敗即停止部署。
+  - 現況：建置及既有檢查後、Cloudflare 部署前，固定擴充功能合併提交 `08106d2f63807c181b2f7694c2614a1a7b53c857` 的正式 reader，檢查預設及其他版本的索引、術語、規則及每個非空域最多一個明細；核對 manifest 的 Source-Data commit。失敗即停止部署；手動回滾也須通過此檢查。
   - 檢查：`test/wp5-extension-compat.test.mjs`、`test/wp5-workflow.test.mjs`、`npm run verify:deploy-config`；整包重組 0。
 
 ## 整包路徑 `/source-data/` 的退場條件
