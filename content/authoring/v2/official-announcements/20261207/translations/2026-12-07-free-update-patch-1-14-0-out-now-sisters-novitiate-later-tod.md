@@ -7,7 +7,7 @@
 
 ## 打擊小隊！
 
-我們剛剛推出了免費更新——**1.14.0 更新！** [**戰鬥修女職業 DLC**](https://store.steampowered.com/app/5026140/Warhammer_40000_Darktide_Sisters_Novitiate_Class/) 將於**今日稍晚**正式推出。在此之前，先來看看這次免費更新的所有變更與新增內容吧！
+我們剛剛推出了免費更新——**1.14.0 更新！** [戰鬥修女職業 DLC](https://store.steampowered.com/app/5026140/Warhammer_40000_Darktide_Sisters_Novitiate_Class/) 將於**今日稍晚**正式推出。在此之前，先來看看這次免費更新的所有變更與新增內容吧！
 
 ## 新武器：熔銃（Meltagun）
 
