@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { loadAnnouncements } from '../src/build/announcements.mjs';
 import { fileURLToPath } from 'node:url';
 import { announcementsNewestFirst } from '../web/shared-render.mjs';
+import { validateAnnouncement } from '../web/shared-view.mjs';
+import { jsonBytes, sha256 } from '../src/static/common.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 function assertNewestFirst(ordered) {
   assert.ok(ordered.length > 0);
@@ -59,12 +61,12 @@ test('UnitT10_既有八筆公告ID與顯示欄位維持不變', async () => {
   assert.deepStrictEqual(earlier.map(project), expected.items);
   assert.ok(actual.items.length >= 14);
 });
-// Keep the six published additions and apply the record invariants to every batch.
-test('UnitT20_保留20261125六筆ID且所有公告皆符合通用條件', async () => {
+// Scenario: Load the official batches. Purpose: preserve the published additions and enforce official translation provenance.
+test('UnitT20_保留20261125六筆ID且官方公告符合通用條件', async () => {
   const actual = await loadAnnouncements(root);
   const added = actual.items.filter(item => NEW_IDS.includes(item.announcementId));
   assert.deepStrictEqual(added.map(item => item.announcementId), NEW_IDS);
-  for (const item of actual.items) {
+  for (const item of actual.items.filter(item => item.scope !== 'site')) {
     assert.equal(item.scope, 'official-document');
     assert.match(item.source.locator, /^https:\/\/forums\.fatsharkgames\.com\/t\/[\w-]+\/\d+$/);
     assert.match(item.source.sha256, /^[a-f0-9]{64}$/);
@@ -97,5 +99,19 @@ test('UnitT20_保留20261125六筆ID且所有公告皆符合通用條件', async
       if (!/text$/.test(field) || value.length < 40) continue;
       assert.match(value, /[一-鿿]/, item.announcementId + ' ' + field + ' must be translated');
     }
+  }
+});
+
+// Scenario: Build the announcement list with an independently authored supplement.
+// Purpose: keep the site-owner record and its content digest valid in the existing announcement view.
+test('UnitT25_載入獨立站方補充公告並保留內容來源', async () => {
+  const actual = await loadAnnouncements(root);
+  const siteItems = actual.items.filter(item => item.scope === 'site');
+  const supplement = siteItems.find(item => item.announcementId === 'site:darktide:announcement:2026-12-07-blight-marks-havoc');
+  assert.ok(supplement, 'the Blight Marks and Havoc supplement is included');
+  assert.match(supplement.title, /瘟疫印記與浩劫模式/);
+  for (const item of siteItems) {
+    assert.equal(validateAnnouncement(item).source.kind, 'site-owner');
+    assert.equal(item.source.sha256, sha256(jsonBytes({ title: item.title, blocks: item.blocks })));
   }
 });
