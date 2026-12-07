@@ -19,17 +19,24 @@ export async function buildSourceSite({ root, sourceData, sourceDataCommit, site
   const source = await loadSourceData({ directory: sourceData, commit: sourceDataCommit, fixture });
   const frozen = {};
   const layoutsByVersion = {};
+  const skillNameReferencesByVersion = {};
   for(const version of source.current.versions) {
     const bytes = await readFile(path.join(root,'content/history',version,'game-changes.json')).catch(error=>error.code==='ENOENT'?null:Promise.reject(error));
     if(bytes)frozen[version]=JSON.parse(bytes);
     const layoutFile = version + '.json';
+    const skillNamesFile = path.join(root, 'content/reference/skill-name-references', layoutFile);
+    const skillNames = await readFile(skillNamesFile).catch(error => error.code === 'ENOENT' ? null : Promise.reject(error));
+    if (skillNames) skillNameReferencesByVersion[version] = JSON.parse(skillNames);
     layoutsByVersion[version] = await loadTalentLayouts(path.join(root, 'content/reference/talent-layouts', layoutFile))
       ?? (fixture ? await loadTalentLayouts(path.join(root, 'test/fixtures/talent-layouts', layoutFile)) : null);
   }
   const termRules = validateTermRules(JSON.parse(await readFile(path.join(root, 'content/reference/term-rules/v1.json'))));
   const publishedBytes = await readFile(path.join(root,'content/published/content.json')).catch(error=>error.code==='ENOENT'?null:Promise.reject(error));
   const published = publishedBytes === null ? null : JSON.parse(publishedBytes);
-  const bundle=buildSiteData({source,announcements:await loadAnnouncements(root),frozen,termRules,published,layoutsByVersion,transportOptions});
+  const bundle = buildSiteData({
+    source, announcements: await loadAnnouncements(root), frozen, termRules, published,
+    layoutsByVersion, skillNameReferencesByVersion, transportOptions
+  });
   const files=new Map(bundle.files);
   for(const [name,bytes] of await loadW14HistoryStaticFiles(root))files.set(name,bytes);
   const web=new Map();

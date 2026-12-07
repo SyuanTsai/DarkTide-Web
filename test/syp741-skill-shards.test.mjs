@@ -74,6 +74,40 @@ test('UnitT10_build_emits_one_index_and_one_verified_shard_per_skill', async () 
   }
 });
 
+
+// Scenario: verified release-local names supplement missing skill and term keys.
+// Purpose: publish only names needed by the pinned game source and text batch, without changing any shard.
+test('UnitT12_skill_index_publishes_only_pinned_missing_name_references', async () => {
+  const source = await loadFixture();
+  const version = source.current.gameVersion;
+  const { skills } = source.dataByVersion[version];
+  const [item] = skills.items;
+  item.official = { en: 'Gain {talent_name:%s}.', zh: '獲得{talent_name:%s}。' };
+  item.values.params = { talent_name: { value: 'loc_test_base_ability' } };
+  const reference = {
+    schemaVersion: '1.0.0',
+    gameVersion: version,
+    sourceCommit: skills.sourceCommit,
+    textBatch: skills.textBatch,
+    names: {
+      loc_test_base_ability: { en: 'Base Ability', zh: '基礎能力' },
+      loc_unused: { en: 'Unused', zh: '未引用' }
+    }
+  };
+  const indexFrom = ({ files, current }) =>
+    JSON.parse(files.get('data/' + current.data_revision + '/domains/skills-index.json'));
+  const build = row => buildSiteData({ source, skillNameReferencesByVersion: { [version]: row } });
+
+  const baseline = buildSiteData({ source });
+  const updated = build(reference);
+  assert.deepEqual(indexFrom(updated).nameReferences, { loc_test_base_ability: reference.names.loc_test_base_ability });
+  assert.deepEqual(indexFrom(updated).items, indexFrom(baseline).items);
+  assert.notEqual(updated.current.data_revision, baseline.current.data_revision);
+  assert.equal(build({ ...reference, textBatch: '0' }).current.data_revision, baseline.current.data_revision);
+  assert.throws(() => build({ ...reference, names: { loc_test_base_ability: { en: '', zh: '不完整' } } }),
+    /Invalid skill name reference/);
+});
+
 // Scenario: Build a manifest using the retained production inventory's skill, blessing and family IDs.
 // Purpose: Keep the verified manifest within the browser's download budget at current production scale.
 test('UnitT15_manifest_budget_supports_the_retained_production_inventory', async () => {

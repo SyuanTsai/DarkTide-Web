@@ -28,6 +28,7 @@
   - 現況：符合；條件成立時經 `add` 加入 rows（`src/build/site-data.mjs:133`、`src/build/site-data.mjs:157`、`src/build/site-data.mjs:195`）；現有測試讀取該發布檔，但未斷言 manifest 列入。
   - 檢查：僅人工檢查（建置時提供 termRules，檢視 manifest 的 files 與該檔）
 - **C1-7** 不再發布 `domains/skills.json`；技能清單與天賦樹使用 `domains/skills-index.json`，技能詳情使用 `domains/skills/` 下的單檔。
+  - `nameReferences` 用正式在地化鍵索引雙語名稱（`{en, zh}`），供說明模板引用未出現在技能樹或術語表的名稱。建置只採用遊戲版本、遊戲來源提交與文字批次均相符的資料，技能單檔結構不受影響。
   - 現況：符合；建置驗證拒絕 `domains/skills.json` 及 `kind: skills`，技能索引與單檔分別由以下程式產生（`src/build/site-data.mjs:34`、`src/build/site-data.mjs:35`、`src/build/site-data.mjs:36`、`src/build/site-data.mjs:37`、`src/build/site-data.mjs:38`、`src/build/site-data.mjs:147`、`src/build/site-data.mjs:144`）。
   - 檢查：`test/syp741-skill-shards.test.mjs` `UnitT10_build_emits_one_index_and_one_verified_shard_per_skill`；`test/syp741-skill-shards.test.mjs` `UnitT20_client_fetches_a_skill_shard_only_for_the_selected_id`；`test/syp741-skill-shards.test.mjs` `UnitT40_render_uses_the_index_for_compact_lists_and_trees_and_the_shard_for_detail`（UnitT10：建置輸出與 `skills.json` 不存在；UnitT20：只取選中 id 的分檔；UnitT40：清單／天賦樹用索引、詳情用分檔）
 
@@ -51,7 +52,7 @@
 
 | 檔案或項目 | 現況欄位 | 出處 |
 |---|---|---|
-| `domains/skills-index.json` | `gameVersion`、`category`、`schemaVersion`、`items`；item：`id`、可選 `key`、`name`、`sourceNameKey`、`official`、`explanation`、`values`、`path` | `src/build/site-data.mjs:43`、`src/build/site-data.mjs:150` |
+| `domains/skills-index.json` | `gameVersion`、`category`、`schemaVersion`、`items`、可選 `nameReferences`；item：`id`、可選 `key`、`name`、`sourceNameKey`、`official`、`explanation`、`values`、`path` | `src/build/site-data.mjs:43`、`src/build/site-data.mjs:150` |
 | `domains/weapons-index.json` | `schemaVersion`、`gameVersion`、`category`、`families`、`items`；item：`id`、`name`、`family`、`mark`、`seriesId`、`path` | `src/build/site-data.mjs:94`、`src/build/site-data.mjs:184` |
 | `domains/blessings-index.json` | `gameVersion`、`category`、`items`；item：`id`、`name`、有 family 時的 `family` 與 `mark`、`path` | `src/build/site-data.mjs:191`、`src/build/site-data.mjs:193` |
 | manifest `files[]` | `kind`、`path`、`sizeBytes`、`sha256`、`dependencies` | `src/build/site-data.mjs:136` |
