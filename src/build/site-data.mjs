@@ -119,7 +119,37 @@ export function validateWeaponSeriesMapping(rows, readDomain, sourceWeapons) {
   }
 }
 
-export function buildSiteData({ source, announcements = null, frozen = {}, termRules = null, published = null, layoutsByVersion = {}, transportOptions }) {
+function selectSkillNameReferences(reference, data) {
+  if (!reference) return null;
+  if (reference.schemaVersion !== '1.0.0' || typeof reference.gameVersion !== 'string'
+    || typeof reference.textBatch !== 'string' || !/^[a-f0-9]{40}$/.test(reference.sourceCommit)
+    || !isObject(reference.names)) throw new Error('Invalid skill name references');
+  if (reference.gameVersion !== data.skills.gameVersion || reference.sourceCommit !== data.skills.sourceCommit
+    || reference.textBatch !== data.skills.textBatch) return null;
+
+  const defined = new Set([...data.skills.items, ...data.terms.items].map(item => item.source?.text?.keys?.name));
+  const referenced = new Set();
+  for (const item of data.skills.items) {
+    for (const template of [item.official?.en, item.official?.zh]) {
+      for (const [, parameter] of (template ?? '').matchAll(/\{([a-z0-9_]+):%s\}/g)) {
+        const key = item.values?.params?.[parameter]?.value;
+        if (typeof key === 'string' && !defined.has(key)) referenced.add(key);
+      }
+    }
+  }
+
+  const result = [];
+  for (const [key, name] of Object.entries(reference.names)) {
+    if (!/^loc_[a-z0-9_]+$/.test(key) || !isObject(name) || Object.keys(name).length !== 2
+      || ![name.en, name.zh].every(value => typeof value === 'string' && value.trim() === value
+        && value.length > 0 && !/[{}<>\r\n]/.test(value))) throw new Error('Invalid skill name reference: ' + key);
+    if (referenced.has(key)) result.push([key, name]);
+  }
+  return result.length ? Object.fromEntries(result) : null;
+}
+
+export function buildSiteData({ source, announcements = null, frozen = {}, termRules = null, published = null,
+  layoutsByVersion = {}, skillNameReferencesByVersion = {}, transportOptions }) {
   const files = new Map(); const pointers = [];
   for (const gameVersion of source.current.versions) {
     const categories = ['skills', 'weapons', 'blessings', 'terms'];
@@ -147,8 +177,10 @@ export function buildSiteData({ source, announcements = null, frozen = {}, termR
       add('skill', path, { ...data.skills, items: [item] });
       return projectSkillIndexItem(item, path);
     });
+    const skillNameReferences = selectSkillNameReferences(skillNameReferencesByVersion[gameVersion], data);
     add('skills-index', 'domains/skills-index.json', {
       gameVersion, category: 'skills-index', schemaVersion: data.skills.schemaVersion, items: skillIndex,
+      ...(skillNameReferences ? { nameReferences: skillNameReferences } : {}),
     });
     const layouts = layoutsByVersion[gameVersion];
     if ((published || layouts?.gameVersion === gameVersion) && data.skills) {
