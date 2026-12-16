@@ -506,3 +506,14 @@ p { margin: .45rem 0 1rem; }
 .source-data-nav:not(.weapon-family-grid) > a[aria-current="page"]:not(.source-skill-link) {
   background: var(--selected); color: var(--text); border-color: var(--accent);
 }
+
+/* Preserve the existing detail DOM and icon placement contracts, including legacy URLs. */
+#main > nav[aria-label="遊戲版本"] { align-items: center; margin: 0 0 1.6rem; padding: .7rem .85rem; gap: .5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+#main > article.shared-entry { padding: clamp(1rem, 2.2vw, 1.75rem); overflow-wrap: anywhere; min-width: 0; }
+#main > article.shared-entry > section + section { border-top: 1px solid var(--line); padding-top: .75rem; }
+#main > article.shared-entry dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .35rem .9rem; }
+#main > article.shared-entry dl:empty { display: none; }
+#main > article.shared-entry dl > * { min-width: 0; overflow-wrap: anywhere; margin: 0; padding: .45rem 0; border-bottom: 1px solid var(--line); }
+#main > article.shared-entry dl > dt { color: var(--muted); }
+#main > nav[aria-label="武器型號"]:not(.weapon-family-grid) { padding: .65rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+#main > a:not(.asset-credit):has(+article.shared-entry) { font-weight: 700; text-decoration: none; }
