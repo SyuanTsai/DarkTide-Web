@@ -2524,13 +2524,11 @@ function renderSourceItem(parent, item, schemaVersion, context, skillIcons, name
 
 export function renderSourceNotFound(main, url) {
   main.replaceChildren(); main.removeAttribute('aria-busy');
-  const panel = node('section', null, 'empty-state');
-  panel.append(node('h1', '找不到'), node('p', '找不到此網址對應的項目。可能沒有唯一對應，或此版本未提供該項目。'));
+  main.append(node('h1', '找不到'), node('p', '找不到此網址對應的項目。可能沒有唯一對應，或此版本未提供該項目。'));
   const domain = url.pathname.split('/')[1];
   const target = new URL(`/${domain}/`, url);
   if (url.searchParams.has('version')) target.searchParams.set('version', url.searchParams.get('version'));
-  panel.append(link(target.pathname + target.search, '返回列表', 'button-link'));
-  main.append(panel);
+  main.append(link(target.pathname + target.search, '返回列表', 'button-link'));
   setMetadata('找不到', '找不到此網址對應的項目。', url);
   main.focus();
 }
