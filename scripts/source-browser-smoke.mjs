@@ -22,6 +22,17 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
     const goto=async route=>{await page.goto(origin+route);await page.locator('#main h1').waitFor();assert.doesNotMatch(await page.locator('#main').innerText(),/資料驗證失敗|共享資料未能通過/);};
     const versionResponse=await page.request.get(origin+'/version.json');const version=await versionResponse.json();
     assert.equal(version.build_id,verification.build_id);
+    for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await goto('/');
+      await page.locator('.design-home-hero').waitFor();
+      const nav = page.locator('.design-home-grid');
+      assert.equal(await nav.locator('a').count(), 6);
+      assert.ok(await nav.locator('a').evaluateAll(links => links.every(link => new URL(link.href).searchParams.has('version'))));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'homepage must fit viewport ' + width);
+      await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() === '#141416');
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
     const skillRequests = [];
     page.on('request', request => {
       const { pathname } = new URL(request.url());
@@ -123,6 +134,9 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
       const weaponArticles = page.locator('#main article[data-item-id]');
       weaponRequests.length = 0;
       await goto(weaponRoute({}));
+      const artFrame = page.locator('.weapon-group-family .entry-icon, .weapon-family-card .entry-icon').first();
+      await artFrame.waitFor();
+      assert.ok((await artFrame.boundingBox()).width >= 100, 'weapon image frame must remain legible on mobile');
       assert.deepEqual(weaponRequests, [weaponsPath], 'weapon list requests the index and no detail or classification shard');
       const firstModelLink = await page.locator(WEAPON_FAMILY_ENTRY_SELECTOR).first().getAttribute('href');
       const model = new URL(firstModelLink, origin).searchParams.get('family');

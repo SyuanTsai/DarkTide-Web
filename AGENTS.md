@@ -1,0 +1,3 @@
+# Web project rules
+
+All contributors and coding agents must read [UI design standard](docs/ui-design-standard.md) before modifying Web presentation. Follow the existing data publication and attribution contracts. Keep data, translations, calculation, identifiers and routes unchanged for UI-only requests. Use the shared semantic tokens, preserve source artwork and run the automated UI checks. New UI components must pass the design review checklist, responsive and accessibility checks before merge. Never deploy production from a design branch. Material visual-direction changes require owner review.

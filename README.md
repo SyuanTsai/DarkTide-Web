@@ -26,6 +26,10 @@
 
 **Attribution:** Icons come from approved sources, with credit to Games Lantern. Where source-specific assets are unavailable, the site uses clearly identified generic icons.
 
+## UI 設計標準
+
+所有 Web UI 更新必須依照 [V7 UI 設計標準](docs/ui-design-standard.md) 與 [專案開發規則](AGENTS.md)，使用共用設計 tokens 並通過既有 CI 與 UI 驗收流程。
+
 ## 概覽
 
 **網站簡介：** 黑潮繁體資料庫是《Warhammer 40,000: Darktide》的繁體中文資料查詢網站。[前往網站](https://darktide.tw-syuan.com)。

@@ -2718,8 +2718,24 @@ function renderSourcePage({ main, buildMeta, result, url }) {
     }
     if(!items.length)main.append(node('p','目前沒有可顯示的資料。'));
   } else {
-    main.append(node('h1','黑潮繁體資料庫'));
-    for(const [route,label] of [['skills','技能'],['weapons','武器'],['blessings','祝福'],['terms','術語'],['game-changes','遊戲變更紀錄'],['announcements','公告']])main.append(link(`/${route}/?version=${result.manifest.gameVersion}`,label));
+    const homeHref = route => `/${route}/?${new URLSearchParams({ version: result.manifest.gameVersion })}`;
+    const hero = node('section', null, 'hero design-home-hero');
+    const copy = node('div');
+    copy.append(node('h1', '黑潮繁體資料庫'), node('p', '查閱繁體中文武器、天賦、祝福與遊戲版本資料。', 'hero-copy'));
+    const actions = node('div', null, 'hero-links');
+    actions.append(link(homeHref('weapons'), '瀏覽武器資料', 'button-link'));
+    copy.append(actions); hero.append(copy); main.append(hero);
+    const nav = node('nav', null, 'category-grid design-home-grid');
+    nav.setAttribute('aria-label', '資料庫分類');
+    for (const [route, label, description] of [
+      ['weapons','武器','武器型號與素質'], ['skills','技能','職業天賦樹與技能效果'],
+      ['blessings','祝福','祝福效果與等級'], ['terms','術語','繁體中文譯名與規則'],
+      ['game-changes','遊戲變更紀錄','版本差異與更新紀錄'], ['announcements','公告','遊戲公告與消息'],
+    ]) {
+      const card = link(homeHref(route), null, 'surface category-card');
+      card.append(node('strong', label), node('span', description)); nav.append(card);
+    }
+    main.append(nav);
   }
   setMetadata(main.querySelector('h1')?.textContent ?? '黑潮繁體資料庫','繁體中文遊戲資料',url);
   main.focus();
