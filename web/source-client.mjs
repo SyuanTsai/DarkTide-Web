@@ -73,6 +73,21 @@ export function createSourceClient({ build, fetchImpl = globalThis.fetch.bind(gl
     const query=new URLSearchParams(search);
     const kinds = {skills:['skills-index','terms','term-rules','skill-presentation'],terms:['terms','term-rules'],weapons:['weapons-index','icon-presentation',...(query.has('family')||query.has('id')?['blessings-index']:[])],blessings:['blessings-index','icon-presentation'],'game-changes':['game-changes'],announcements:['announcements']}[kind] ?? [];
     for(const name of kinds)await load(manifest.files.find(f=>f.kind===name));
+    // Home artwork is an enhancement, not a dependency of navigation.
+    // Only existing version-verified index/presentation documents are eligible;
+    // never request a detail shard or a monolith to decorate the homepage.
+    if (kind === '') {
+      let remaining = 512 * 1024;
+      for (const names of [['weapons-index', 'blessings-index', 'icon-presentation'], ['skills-index', 'skill-presentation']]) {
+        const rows = names.map(name => manifest.files.find(file => file.kind === name));
+        if (rows.some(row => !row || row.dependencies?.length)) continue;
+        const size = rows.reduce((total, row) => total + row.sizeBytes, 0);
+        if (size > remaining) continue;
+        remaining -= size;
+        await Promise.allSettled(rows.map(load));
+      }
+    }
+
     const weaponIndex = kind === 'weapons' ? selected.get(WEAPONS_INDEX_PATH)?.document : null;
     if (weaponIndex?.schemaVersion === '1.0.0') {
       release.weaponSeriesMapping ??= weaponSeriesIndex(manifest.files, weaponIndex, requested);

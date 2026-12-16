@@ -2526,7 +2526,9 @@ export function renderSourceNotFound(main, url) {
   main.replaceChildren(); main.removeAttribute('aria-busy');
   main.append(node('h1', '找不到'), node('p', '找不到此網址對應的項目。可能沒有唯一對應，或此版本未提供該項目。'));
   const domain = url.pathname.split('/')[1];
-  main.append(link(`/${domain}/`, '返回列表'));
+  const target = new URL(`/${domain}/`, url);
+  if (url.searchParams.has('version')) target.searchParams.set('version', url.searchParams.get('version'));
+  main.append(link(target.pathname + target.search, '返回列表', 'button-link'));
   setMetadata('找不到', '找不到此網址對應的項目。', url);
   main.focus();
 }
@@ -2535,7 +2537,12 @@ function renderSourcePage({ main, buildMeta, result, url }) {
   main.replaceChildren(); main.removeAttribute('aria-busy');
   buildMeta.textContent = `遊戲版本 ${result.manifest.gameVersion} · 資料修訂 ${result.manifest.dataRevision.slice(0,12)}`;
   const versionNav=node('nav',null,'source-data-nav');versionNav.setAttribute('aria-label','遊戲版本');
-  for(const pointer of result.versions) {const target=new URL(url);target.searchParams.set('version',pointer.game_version);versionNav.append(link(target.pathname+target.search,pointer.game_version));}
+  for(const pointer of result.versions) {
+    const target=new URL(url);target.searchParams.set('version',pointer.game_version);
+    const versionLink=link(target.pathname+target.search,pointer.game_version);
+    if(pointer.game_version===result.manifest.gameVersion) versionLink.setAttribute('aria-current','page');
+    versionNav.append(versionLink);
+  }
   main.append(versionNav);
   const domain = kind => result.domains.find(d=>d.kind===kind)?.document;
   const route = url.pathname.split('/')[1];
@@ -2718,8 +2725,39 @@ function renderSourcePage({ main, buildMeta, result, url }) {
     }
     if(!items.length)main.append(node('p','目前沒有可顯示的資料。'));
   } else {
-    main.append(node('h1','黑潮繁體資料庫'));
-    for(const [route,label] of [['skills','技能'],['weapons','武器'],['blessings','祝福'],['terms','術語'],['game-changes','遊戲變更紀錄'],['announcements','公告']])main.append(link(`/${route}/?version=${result.manifest.gameVersion}`,label));
+    const homeHref = route => `/${route}/?${new URLSearchParams({ version: result.manifest.gameVersion })}`;
+    const hero = node('section', null, 'hero design-home-hero');
+    const copy = node('div');
+    copy.append(node('h1', '黑潮繁體資料庫'), node('p', '查閱繁體中文武器、天賦、祝福與遊戲版本資料。', 'hero-copy'));
+    const actions = node('div', null, 'hero-links');
+    actions.append(link(homeHref('weapons'), '瀏覽武器資料', 'button-link'));
+    copy.append(actions); hero.append(copy); main.append(hero);
+    const nav = node('nav', null, 'category-grid design-home-grid');
+    nav.setAttribute('aria-label', '資料庫分類');
+    const homeArtwork = sourceIconPresentation(domain('icon-presentation'), result.manifest.gameVersion,
+      new Map((domain('blessings-index')?.items ?? []).map(item => [item.id, item])),
+      new Set((domain('weapons-index')?.items ?? []).map(item => item.family)));
+    const skillArtwork = sourceSkillPresentation(domain('skill-presentation'), result.manifest.gameVersion,
+      new Map((domain('skills-index')?.items ?? []).map(item => [item.id, item]))).icons;
+    const categoryArtwork = { weapons: homeArtwork.weapons, skills: skillArtwork, blessings: homeArtwork.blessings };
+    let hasArtwork = false;
+    for (const [route, label, description] of [
+      ['weapons','武器','武器型號與素質'], ['skills','技能','職業天賦樹與技能效果'],
+      ['blessings','祝福','祝福效果與等級'], ['terms','術語','繁體中文譯名與規則'],
+      ['game-changes','遊戲變更紀錄','版本差異與更新紀錄'], ['announcements','公告','遊戲公告與消息'],
+    ]) {
+      const card = link(homeHref(route), null, 'surface category-card');
+      const icons = categoryArtwork[route];
+      const preview = icons?.values().next().value;
+      if (preview) {
+        const art = node('span', null, 'entry-icon design-category-art' + (route === 'weapons' ? ' design-category-weapon' : ''));
+        appendSourceIcon(art, preview, label, { decorative: true }); card.append(art); hasArtwork = true;
+      }
+      const caption = node('div', null, 'design-category-caption');
+      caption.append(node('strong', label), node('span', description)); card.append(caption); nav.append(card);
+    }
+    main.append(nav);
+    if (hasArtwork) main.append(link('https://darktide.gameslantern.com/', '圖示素材來源：Games Lantern', 'asset-credit'));
   }
   setMetadata(main.querySelector('h1')?.textContent ?? '黑潮繁體資料庫','繁體中文遊戲資料',url);
   main.focus();
