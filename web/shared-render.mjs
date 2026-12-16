@@ -2469,10 +2469,12 @@ function renderSourceTalentTree(main, tree, skillsById, { icons, nameValues }, h
   viewport.scrollLeft = Math.max(0, (viewport.scrollWidth - viewport.clientWidth) / 2);
 }
 
-function renderSourceItem(parent, item, schemaVersion, context, skillIcons, nameValues) {
+function renderSourceItem(parent, item, schemaVersion, context, skillIcons, nameValues, presentation = {}) {
   const p = sourceItemPresentation(item, schemaVersion, nameValues);
-  const article = node('article', null, 'shared-entry'); article.dataset.itemId = item.id;
-  const heading = node('h2', p.name);
+  const article = node('article', null, 'shared-entry source-detail-card'); article.dataset.itemId = item.id;
+  const heading = node('h2');
+  if (presentation.detailHref) heading.append(link(presentation.detailHref, p.name));
+  else heading.textContent = p.name;
   if (skillIcons) {
     const header = node('div', null, 'source-skill-heading');
     const icon = skillIcons.get(item.id);
@@ -2483,6 +2485,12 @@ function renderSourceItem(parent, item, schemaVersion, context, skillIcons, name
     if (icon) text.append(link(icon.creditHref, icon.creditText, 'asset-credit'));
     header.append(image, text);
     article.append(header);
+  } else if (presentation.icon) {
+    const header = node('div', null, presentation.weapon ? 'source-weapon-heading' : 'source-skill-heading');
+    const image = node('span', null, 'entry-icon');
+    appendSourceIcon(image, presentation.icon, p.name, { decorative: true });
+    const text = node('div'); text.append(heading, link(presentation.icon.creditHref, presentation.icon.creditText, 'asset-credit'));
+    header.append(image, text); article.append(header);
   } else article.append(heading);
   if (p.unofficial) article.append(node('p', '非官方譯名', 'shared-muted'));
   if (!p.modern && (p.official.zh || p.official.en)) {
@@ -2507,7 +2515,7 @@ function renderSourceItem(parent, item, schemaVersion, context, skillIcons, name
     article.append(errata);
   }
   if (!p.modern) for (const section of p.sections) { const block = node('section'); block.dataset.section = section.key; block.append(node('h3', section.label), node('p', section.text)); article.append(block); }
-  const parameters = (parent, params) => { const list = node('dl'); for (const p of params) list.append(node('dt', p.key), node('dd', `${p.value}${p.unit ? ` ${UNIT_LABELS[p.unit] ?? p.unit}` : ''}`)); parent.append(list); };
+  const parameters = (parent, params) => { const list = node('dl', null, 'source-parameter-list'); for (const p of params) list.append(node('dt', p.key), node('dd', `${p.value}${p.unit ? ` ${UNIT_LABELS[p.unit] ?? p.unit}` : ''}`)); parent.append(list); };
   parameters(article, p.params);
   for (const tier of p.tiers) { const block=node('section'); block.append(node('h3',tier.label)); parameters(block,tier.params);article.append(block); }
   if (item.values.mark) article.append(node('p', `型號：${item.values.mark}`));
@@ -2524,9 +2532,13 @@ function renderSourceItem(parent, item, schemaVersion, context, skillIcons, name
 
 export function renderSourceNotFound(main, url) {
   main.replaceChildren(); main.removeAttribute('aria-busy');
-  main.append(node('h1', '找不到'), node('p', '找不到此網址對應的項目。可能沒有唯一對應，或此版本未提供該項目。'));
+  const panel = node('section', null, 'empty-state');
+  panel.append(node('h1', '找不到'), node('p', '找不到此網址對應的項目。可能沒有唯一對應，或此版本未提供該項目。'));
   const domain = url.pathname.split('/')[1];
-  main.append(link(`/${domain}/`, '返回列表'));
+  const target = new URL(`/${domain}/`, url);
+  if (url.searchParams.has('version')) target.searchParams.set('version', url.searchParams.get('version'));
+  panel.append(link(target.pathname + target.search, '返回列表', 'button-link'));
+  main.append(panel);
   setMetadata('找不到', '找不到此網址對應的項目。', url);
   main.focus();
 }
@@ -2534,8 +2546,14 @@ export function renderSourceNotFound(main, url) {
 function renderSourcePage({ main, buildMeta, result, url }) {
   main.replaceChildren(); main.removeAttribute('aria-busy');
   buildMeta.textContent = `遊戲版本 ${result.manifest.gameVersion} · 資料修訂 ${result.manifest.dataRevision.slice(0,12)}`;
-  const versionNav=node('nav',null,'source-data-nav');versionNav.setAttribute('aria-label','遊戲版本');
-  for(const pointer of result.versions) {const target=new URL(url);target.searchParams.set('version',pointer.game_version);versionNav.append(link(target.pathname+target.search,pointer.game_version));}
+  const versionNav=node('nav',null,'source-data-nav source-version-nav');versionNav.setAttribute('aria-label','遊戲版本');
+  versionNav.append(node('span', '遊戲版本', 'source-version-label'));
+  for(const pointer of result.versions) {
+    const target=new URL(url);target.searchParams.set('version',pointer.game_version);
+    const versionLink = link(target.pathname+target.search,pointer.game_version);
+    if (pointer.game_version === result.manifest.gameVersion) versionLink.setAttribute('aria-current', 'page');
+    versionNav.append(versionLink);
+  }
   main.append(versionNav);
   const domain = kind => result.domains.find(d=>d.kind===kind)?.document;
   const route = url.pathname.split('/')[1];
@@ -2551,7 +2569,7 @@ function renderSourcePage({ main, buildMeta, result, url }) {
       main.append(node('h1','遊戲變更紀錄'));
       if(!changes?.changes?.length) main.append(node('p','此版本尚無遊戲變更紀錄','source-changes-empty'));
       for(const change of changes?.changes ?? []) {
-        const article=node('article');article.append(node('h2',`${({added:'新增',removed:'移除',changed:'變動'})[change.type]}：${change.name?.zh || change.current?.name?.zh || change.previous?.name?.zh || '名稱待確認'}`));
+        const article=node('article', null, 'shared-entry source-change-card');article.append(node('h2',`${({added:'新增',removed:'移除',changed:'變動'})[change.type]}：${change.name?.zh || change.current?.name?.zh || change.previous?.name?.zh || '名稱待確認'}`));
         for(const field of change.fields ?? []) article.append(node('p',`${field.path}：${sourceChangeValueText(field.previous)} → ${sourceChangeValueText(field.current)}`));main.append(article);
       }
     }
@@ -2567,10 +2585,13 @@ function renderSourcePage({ main, buildMeta, result, url }) {
     const version=url.searchParams.get('version');
     const href=params=>`/${route}/?${new URLSearchParams({...params,...(version?{version}:{})})}`;
     const name=item=>`${item.name.zh || '名稱待確認'}${item.name.origin==='glossary'?'（非官方譯名）':''}`;
+    const iconPresentation = sourceIconPresentation(domain('icon-presentation'), result.manifest.gameVersion,
+      route === 'blessings' ? new Map(indexItems.map(item => [item.id, item])) : new Map(),
+      route === 'weapons' ? new Set(indexItems.map(item => item.family)) : new Set());
     if(route==='weapons') {
       const family=url.searchParams.get('family');const isFamilyGrid=!url.searchParams.has('family')&&!url.searchParams.has('id');const nav=node('nav',null,isFamilyGrid?'source-data-nav weapon-family-grid':'source-data-nav');nav.setAttribute('aria-label','武器型號');
       const families = new Set(indexItems.map(item => item.family));
-      const { weapons: icons } = sourceIconPresentation(domain('icon-presentation'), result.manifest.gameVersion, new Map(), families);
+      const { weapons: icons } = iconPresentation;
       const familyData = isFamilyGrid ? sourceWeaponFamilies(domain('weapon-families') ?? domain('weapons-index'), result.manifest.gameVersion, families) : new Map();
       if (isFamilyGrid && familyData.size) {
         if (url.searchParams.has('mark')) return renderSourceNotFound(main, url);
@@ -2625,7 +2646,12 @@ function renderSourcePage({ main, buildMeta, result, url }) {
         itemLink.append(icon, node('span', displayName, isFamilyGrid ? 'weapon-family-name' : undefined));
         nav.append(itemLink);
       }
-      main.append(nav);
+      if (isFamilyGrid) main.append(nav);
+      else {
+        const familySelect = node('details', null, 'source-weapon-navigation');
+        familySelect.append(node('summary', '切換武器型號'), nav);
+        main.append(familySelect, link(href({}), '返回武器清單', 'source-skill-view-switch'));
+      }
       if (icons.size) main.append(link('https://darktide.gameslantern.com/', '圖示素材來源：Games Lantern', 'asset-credit'));
       if(family) items=items.filter(i=>i.values.family===family);
       else if (!url.searchParams.has('id')) {
@@ -2645,7 +2671,9 @@ function renderSourcePage({ main, buildMeta, result, url }) {
       for (const key of new Set(items.map(i => `${i.values.archetype}\0${i.values.tree}`))) {
         const [archetype, tree] = key.split('\0');
         const className = Object.hasOwn(SOURCE_SKILL_CLASSES, archetype) ? SOURCE_SKILL_CLASSES[archetype] : '職業';
-        nav.append(link(href({ archetype, tree }), `${className}／${tree === 'broker_stimm_tree' ? '興奮劑樹' : '天賦樹'}`));
+        const tab = link(href({ archetype, tree }), `${className}／${tree === 'broker_stimm_tree' ? '興奮劑樹' : '天賦樹'}`);
+        if (url.searchParams.get('archetype') === archetype && url.searchParams.get('tree') === tree) tab.setAttribute('aria-current', 'page');
+        nav.append(tab);
       }
       main.append(nav);
       const archetype = url.searchParams.get('archetype');
@@ -2667,7 +2695,9 @@ function renderSourcePage({ main, buildMeta, result, url }) {
         if (!item || !items.some(row => row.id === id)) return renderSourceNotFound(main, url);
         renderSourceItem(main, item, shard.schemaVersion, null, skillPresentation.icons, skillPresentation.nameValues.get(id));
       } else {
-        for (const item of items) renderSourceSkillListEntry(main, item, skillPresentation, href);
+        const skillList = node('div', null, 'source-skill-grid');
+        for (const item of items) renderSourceSkillListEntry(skillList, item, skillPresentation, href);
+        main.append(skillList);
         if (items.some(item => skillPresentation.icons.has(item.id))) {
           main.append(link('https://darktide.gameslantern.com/', '圖示素材來源：Games Lantern', 'asset-credit'));
         }
@@ -2679,9 +2709,14 @@ function renderSourcePage({ main, buildMeta, result, url }) {
     }
     if(route==='terms') {
       const rules = domain('term-rules')?.rules?.rules ?? [];
-      if (rules.length) { const section = node('section'); section.append(node('h2', '術語譯名規則'), node('p', '社群譯名規則，非遊戲官方術語')); const list = node('ul'); for (const rule of rules) list.append(node('li', `${rule.sourceText} → ${rule.targetText}`)); section.append(list); main.append(section); }
+      if (rules.length) { const section = node('section', null, 'shared-card source-term-rules'); section.append(node('h2', '術語譯名規則'), node('p', '社群譯名規則，非遊戲官方術語')); const list = node('ul'); for (const rule of rules) list.append(node('li', `${rule.sourceText} → ${rule.targetText}`)); section.append(list); main.append(section); }
       const nav=node('nav',null,'source-data-nav');nav.setAttribute('aria-label','術語分類');const labels={keyword:'關鍵字',class:'職業','skill-type':'技能類型','weapon-type':'武器類型','weapon-stat':'武器素質','weapon-perk':'武器特長',quality:'品質',curio:'珍品','curio-perk':'珍品特長','curio-trait':'珍品特性','mortis-buff':'死神試煉增益'};
-      for(const category of [...new Set(items.map(i=>i.values.category))])nav.append(link(href({category}),labels[category]??'其他'));main.append(nav);
+      for(const category of [...new Set(items.map(i=>i.values.category))]) {
+        const tab=link(href({category}),labels[category]??'其他');
+        if (url.searchParams.get('category') === category) tab.setAttribute('aria-current', 'page');
+        nav.append(tab);
+      }
+      main.append(nav);
       if(url.searchParams.has('category'))items=items.filter(i=>i.values.category===url.searchParams.get('category'));
     }
     if (url.searchParams.has('id')) {
@@ -2689,7 +2724,7 @@ function renderSourcePage({ main, buildMeta, result, url }) {
       if (!items.length) return renderSourceNotFound(main, url);
     }
     if (route === 'blessings' && !id) {
-      const { blessings: icons } = sourceIconPresentation(domain('icon-presentation'), result.manifest.gameVersion, new Map(indexItems.map(item => [item.id, item])));
+      const { blessings: icons } = iconPresentation;
       const list = node('ul', null, 'shared-entry-list blessing-card-list');
       for (const item of indexItems) {
         const row = node('li', null, 'shared-entry blessing-card');
@@ -2705,17 +2740,20 @@ function renderSourcePage({ main, buildMeta, result, url }) {
       main.focus();
       return;
     }
+    const itemList = node('div', null, route === 'terms' && !id ? 'source-term-grid' : 'source-detail-stack');
     for (const item of items) {
-      if (!id) {
-        const displayName = formatSkillName(item.name.zh || '名稱待確認');
-        main.append(link(href({ id: item.id, ...(item.values.family ? { family: item.values.family } : {}) }), displayName));
-      }
+      const presentation = {
+        ...(!id ? { detailHref: href({ id: item.id, ...(item.values.family ? { family: item.values.family } : {}) }) } : {}),
+        ...(route === 'weapons' ? { weapon: true, icon: iconPresentation.weapons.get(item.values.family) } : {}),
+        ...(route === 'blessings' ? { icon: iconPresentation.blessings.get(item.id) } : {}),
+      };
       const document = result.domains.find(d => d.document.items?.includes(item))?.document;
-      renderSourceItem(main, item, document?.schemaVersion, route === 'weapons' ? {
+      renderSourceItem(itemList, item, document?.schemaVersion, route === 'weapons' ? {
         family: indexItems, blessings: domain('blessings-index')?.items ?? [], href,
         blessingHref: id => `/blessings/?${new URLSearchParams({ id, ...(version ? { version } : {}) })}`,
-      } : null);
+      } : null, undefined, undefined, presentation);
     }
+    main.append(itemList);
     if(!items.length)main.append(node('p','目前沒有可顯示的資料。'));
   } else {
     const homeHref = route => `/${route}/?${new URLSearchParams({ version: result.manifest.gameVersion })}`;
@@ -2727,15 +2765,30 @@ function renderSourcePage({ main, buildMeta, result, url }) {
     copy.append(actions); hero.append(copy); main.append(hero);
     const nav = node('nav', null, 'category-grid design-home-grid');
     nav.setAttribute('aria-label', '資料庫分類');
+    const homeArtwork = sourceIconPresentation(domain('icon-presentation'), result.manifest.gameVersion,
+      new Map((domain('blessings-index')?.items ?? []).map(item => [item.id, item])),
+      new Set((domain('weapons-index')?.items ?? []).map(item => item.family)));
+    const skillArtwork = sourceSkillPresentation(domain('skill-presentation'), result.manifest.gameVersion,
+      new Map((domain('skills-index')?.items ?? []).map(item => [item.id, item]))).icons;
+    const categoryArtwork = { weapons: homeArtwork.weapons, skills: skillArtwork, blessings: homeArtwork.blessings };
+    let hasArtwork = false;
     for (const [route, label, description] of [
       ['weapons','武器','武器型號與素質'], ['skills','技能','職業天賦樹與技能效果'],
       ['blessings','祝福','祝福效果與等級'], ['terms','術語','繁體中文譯名與規則'],
       ['game-changes','遊戲變更紀錄','版本差異與更新紀錄'], ['announcements','公告','遊戲公告與消息'],
     ]) {
       const card = link(homeHref(route), null, 'surface category-card');
-      card.append(node('strong', label), node('span', description)); nav.append(card);
+      const icons = categoryArtwork[route];
+      const preview = icons?.values().next().value;
+      if (preview) {
+        const art = node('span', null, 'entry-icon design-category-art' + (route === 'weapons' ? ' design-category-weapon' : ''));
+        appendSourceIcon(art, preview, label, { decorative: true }); card.append(art); hasArtwork = true;
+      }
+      const caption = node('div', null, 'design-category-caption');
+      caption.append(node('strong', label), node('span', description)); card.append(caption); nav.append(card);
     }
     main.append(nav);
+    if (hasArtwork) main.append(link('https://darktide.gameslantern.com/', '圖示素材來源：Games Lantern', 'asset-credit'));
   }
   setMetadata(main.querySelector('h1')?.textContent ?? '黑潮繁體資料庫','繁體中文遊戲資料',url);
   main.focus();

@@ -19,6 +19,7 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
     const localBrowser=['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
     browser=await chromium.launch({headless:true,...(!existsSync(chromium.executablePath()) && localBrowser ? {executablePath:localBrowser} : {})});
     const page=await browser.newPage({viewport:{width:390,height:844}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    const visualRoutes = new Map([['home','/'], ['announcements','/announcements/'], ['history','/history/1.13.1/']]);
     const goto=async route=>{await page.goto(origin+route);await page.locator('#main h1').waitFor();assert.doesNotMatch(await page.locator('#main').innerText(),/資料驗證失敗|共享資料未能通過/);};
     const versionResponse=await page.request.get(origin+'/version.json');const version=await versionResponse.json();
     assert.equal(version.build_id,verification.build_id);
@@ -143,6 +144,18 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
       const modelItems = weaponIndex.items.filter(item => item.family === model);
       assert.ok(modelItems.length, 'weapon directory links to an indexed model');
       const [firstMark] = modelItems;
+      if (pointer.game_version === version.game_version) {
+        for (const [name, route] of [
+          ['weapons',weaponRoute({})], ['weapon-detail',firstModelLink],
+          ['skills',skillsRoute({})], ['skill-detail',skillsRoute({id:first.id})],
+          ['blessings','/blessings/?'+new URLSearchParams(params)],
+          ['blessing-detail','/blessings/?'+new URLSearchParams({...params,id})],
+          ['terms','/terms/?'+new URLSearchParams(params)],
+          ['game-changes','/game-changes/?'+new URLSearchParams(params)],
+          ['not-found',skillsRoute({id:absentId})],
+        ]) visualRoutes.set(name,route);
+        if (tree) visualRoutes.set('talent-tree',skillsRoute({archetype:tree.archetype,tree:tree.tree}));
+      }
 
       weaponRequests.length = 0;
       await goto(firstModelLink);
@@ -181,7 +194,24 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
     const announcementCount = (await loadAnnouncements(repoRoot)).items.length;
     await goto('/announcements/');assert.equal(await page.locator('.shared-announcement-entry').count(),announcementCount);{const dates=await page.locator('.shared-announcement-entry .shared-muted').allInnerTexts();assert.deepEqual(dates,[...dates].sort().reverse(),'announcements must list newest first');}
     await page.locator('.shared-announcement-entry a[href^="/announcements/"]').first().click();await page.locator('.shared-announcement-content').waitFor();
+    visualRoutes.set('announcement-detail',new URL(page.url()).pathname+new URL(page.url()).search);
     await goto('/history/1.13.1/');assert.match(await page.locator('#main').innerText(),/1.13.1 歷史資料/);
+    for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({width,height:900});
+      for (const [name,route] of visualRoutes) {
+        await goto(route);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), name+' overflows at '+width);
+        if (name === 'weapons') {
+          const frame=page.locator('.weapon-group-family .entry-icon, .weapon-family-card .entry-icon').first();
+          await frame.waitFor();
+          assert.ok((await frame.boundingBox()).width >= 100,'weapon art frame at '+width);
+        }
+        if (name === 'not-found') assert.equal(await page.locator('#main h1').innerText(),'找不到');
+      }
+    }
+    await page.setViewportSize({width:390,height:844});
+    await goto('/history/1.13.1/');
+    console.log('V7 responsive route matrix passed: '+visualRoutes.size+' routes × 3 viewport widths.');
     assert.deepEqual(errors,[]);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile layout overflows');
     const response=await page.request.get(origin+'/source-data/current.json');assert.equal(response.headers()['access-control-allow-origin'],'*');assert.match(response.headers()['cache-control'],/no-cache/);
