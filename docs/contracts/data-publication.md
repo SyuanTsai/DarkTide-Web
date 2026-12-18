@@ -31,6 +31,9 @@
   - `nameReferences` 用正式在地化鍵索引雙語名稱（`{en, zh}`），供說明模板引用未出現在技能樹或術語表的名稱。建置只採用遊戲版本、遊戲來源提交與文字批次均相符的資料，技能單檔結構不受影響。
   - 現況：符合；建置驗證拒絕 `domains/skills.json` 及 `kind: skills`，技能索引與單檔分別由以下程式產生（`src/build/site-data.mjs:34`、`src/build/site-data.mjs:35`、`src/build/site-data.mjs:36`、`src/build/site-data.mjs:37`、`src/build/site-data.mjs:38`、`src/build/site-data.mjs:147`、`src/build/site-data.mjs:144`）。
   - 檢查：`test/syp741-skill-shards.test.mjs` `UnitT10_build_emits_one_index_and_one_verified_shard_per_skill`；`test/syp741-skill-shards.test.mjs` `UnitT20_client_fetches_a_skill_shard_only_for_the_selected_id`；`test/syp741-skill-shards.test.mjs` `UnitT40_render_uses_the_index_for_compact_lists_and_trees_and_the_shard_for_detail`（UnitT10：建置輸出與 `skills.json` 不存在；UnitT20：只取選中 id 的分檔；UnitT40：清單／天賦樹用索引、詳情用分檔）
+- **C1-8** Source-Data schema 1.3.0 的 11 個單一實體分類（perks、stimms、enemies、events、havocModifiers、maelstromModifiers、blightMarks、bossPools、difficulties、encounters、modes）只在該版發布為 `/data/` domain：一個 `domains/entities-index.json`（kind `entities-index`）及每筆 item 一檔 `domains/entities/<category>/…json`（kind `entity`，保留完整 Source-Data item）；每檔不超過 524,288 bytes。較舊 schema 的版本不發布這些 domain；實體分類不發布到 `/source-data/`。
+  - 現況：符合；`src/build/source-data.mjs`、`src/build/site-data.mjs`（`validateEntityShardMapping`）、`src/build/verify.mjs`。
+  - 檢查：`test/syp945-entities.test.mjs`
 
 ## 使用端讀取方式
 
@@ -55,6 +58,7 @@
 | `domains/skills-index.json` | `gameVersion`、`category`、`schemaVersion`、`items`、可選 `nameReferences`；item：`id`、可選 `key`、`name`、`sourceNameKey`、`official`、`explanation`、`values`、`path` | `src/build/site-data.mjs:43`、`src/build/site-data.mjs:150` |
 | `domains/weapons-index.json` | `schemaVersion`、`gameVersion`、`category`、`families`、`items`；item：`id`、`name`、`family`、`mark`、`seriesId`、`path` | `src/build/site-data.mjs:94`、`src/build/site-data.mjs:184` |
 | `domains/blessings-index.json` | `gameVersion`、`category`、`items`；item：`id`、`name`、有 family 時的 `family` 與 `mark`、`path` | `src/build/site-data.mjs:191`、`src/build/site-data.mjs:193` |
+| `domains/entities-index.json` | `schemaVersion`、`gameVersion`、`category`、`dataSchemaVersion`、`categories`（`category`、`kind`、`count`）、`items`；item：`category`、`id`、`key`、`name`、`effect`、`path` | `src/build/site-data.mjs` |
 | manifest `files[]` | `kind`、`path`、`sizeBytes`、`sha256`、`dependencies` | `src/build/site-data.mjs:136` |
 
 - **C3-1** 索引包含定位單檔所需的英文名稱與 `path`。技能索引的 `sourceNameKey` 取自 `source.text.keys.name`，逐字保留來源字串，缺值或 `null` 發布為 `null`。重複鍵保留各筆及其 `path`。此欄位用於技能來源名稱引用。英文描述模板與參數資料由單檔提供。

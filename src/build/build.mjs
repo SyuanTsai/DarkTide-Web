@@ -1,7 +1,7 @@
 import { readFile, readdir, mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { loadSourceData } from './source-data.mjs';
-import { buildSiteData, validateTermRules } from './site-data.mjs';
+import { buildSiteData, validateTermRules, SOURCE_DOCUMENT_REWRITES } from './site-data.mjs';
 import { loadTalentLayouts } from './talent-layouts.mjs';
 import { loadAnnouncements } from './announcements.mjs';
 import { sourceDataHeaders } from './headers.mjs';
@@ -52,8 +52,8 @@ export async function buildSourceSite({ root, sourceData, sourceDataCommit, site
   const html=assets.index.replace('__BUILD_CONTEXT__',scriptJson).replace('./app.mjs',assets.moduleEntry).replace('./style.css',assets.styleEntry)
     .replace('__GAMES_LANTERN_CREDIT__','<p class="asset-credit">本網站部分圖片素材經 <a href="https://darktide.gameslantern.com/">Games Lantern</a> 許可使用。</p>');
   files.set('index.html',Buffer.from(html));files.set('version.json',jsonBytes(version));files.set('_headers',Buffer.from(sourceDataHeaders()));
-  const routes=['/','/skills/','/weapons/','/blessings/','/terms/','/game-changes/','/announcements/','/history/1.13.1/'];
-  files.set('_redirects',Buffer.from(renderStaticRewrites({redirects:[]},{includeAnnouncements:true,includeHistory:true})+'/terms/* / 200\n'));
+  const routes=['/','/skills/','/weapons/','/blessings/','/terms/','/mechanics/','/game-changes/','/announcements/','/history/1.13.1/'];
+  files.set('_redirects',Buffer.from(renderStaticRewrites({redirects:[]},{includeAnnouncements:true,includeHistory:true})+SOURCE_DOCUMENT_REWRITES));
   files.set('robots.txt',Buffer.from('User-agent: *\nAllow: /\n'+(siteOrigin?`Sitemap: ${siteOrigin}/sitemap.xml\n`:'')));
   if(siteOrigin)files.set('sitemap.xml',Buffer.from('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+routes.map(route=>`<url><loc>${siteOrigin}${route}</loc></url>`).join('')+'</urlset>\n'));
   const manifest={schema_version:1,package_kind:packageKind,build_id:buildId,data_revision:version.data_revision,files:[...files].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([name,bytes])=>({path:name,size_bytes:bytes.length,sha256:sha256(bytes)}))};

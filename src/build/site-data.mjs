@@ -6,9 +6,52 @@ import { buildSkillPresentation } from './skill-presentation.mjs';
 import { buildWeaponFamilies } from './weapon-families.mjs';
 import { buildIconPresentation } from './icon-presentation.mjs';
 import { isSourceDomainPath, MAX_SOURCE_MANIFEST_BYTES } from '../../web/source-client.mjs';
+import { ENTITY_CATEGORIES } from './source-data.mjs';
 import { WEAPONS_INDEX_PATH, assertWeaponSeriesItems, weaponSeriesId, weaponSeriesIndex } from '../../web/source-weapon-series.mjs';
 // Same per-file limit as scripts/content/contract-release.mjs (MAX_DOMAIN_BYTES).
 export const MAX_DOMAIN_BYTES = 16 * 1024 * 1024;
+// Schema 1.3.0 entity categories are published as one index for all categories
+// plus one detail shard per item. Every entity document must stay small enough
+// for on-demand browser reads.
+// Source-only document routes appended to the shared static rewrite policy.
+export const SOURCE_DOCUMENT_REWRITES = '/terms/* / 200\n/mechanics/* / 200\n';
+export const ENTITIES_INDEX_PATH = 'domains/entities-index.json';
+export const MAX_ENTITY_DOCUMENT_BYTES = 512 * 1024;
+export function projectEntityIndexItem(category, item, path) {
+  return { category, id: item.id, key: item.key, name: item.name, effect: item.explanation.effect, path };
+}
+export function validateEntityShardMapping(rows, readDomain) {
+  const indexRow = rows.find(row => row.kind === 'entities-index');
+  const shardRows = rows.filter(row => row.kind === 'entity');
+  if (!indexRow) {
+    if (shardRows.length) throw new Error('Entity shards require an entities index');
+    return;
+  }
+  if (indexRow.path !== ENTITIES_INDEX_PATH || rows.filter(row => row.kind === 'entities-index').length !== 1 || indexRow.dependencies?.length !== 0) throw new Error('Invalid entities index descriptor');
+  const index = readDomain(ENTITIES_INDEX_PATH);
+  const categories = Object.keys(ENTITY_CATEGORIES);
+  if (index?.category !== 'entities-index' || !Array.isArray(index.items) || !Array.isArray(index.categories)
+    || !isDeepStrictEqual(index.categories.map(row => row.category), categories)) throw new Error('Invalid entities index');
+  const shards = new Map(shardRows.map(row => [row.path, row]));
+  const ids = new Set();
+  for (const row of index.categories) {
+    if (row.kind !== ENTITY_CATEGORIES[row.category] || row.count !== index.items.filter(item => item.category === row.category).length || row.count < 1) throw new Error('Invalid entities index category ' + row.category);
+  }
+  for (const item of index.items) {
+    if (!categories.includes(item?.category) || typeof item.id !== 'string' || ids.has(item.id)) throw new Error('Invalid entities index item ' + item?.id);
+    ids.add(item.id);
+    const row = shards.get(item.path);
+    if (!row || row.dependencies?.length !== 0 || boundedShardPaths(`entities/${item.category}`, [item.id]).get(item.id) !== item.path) throw new Error('Invalid entity shard path for ' + item.id);
+    shards.delete(item.path);
+    const shard = readDomain(item.path);
+    const entity = Array.isArray(shard?.items) && shard.items.length === 1 ? shard.items[0] : null;
+    if (shard?.category !== item.category || entity?.id !== item.id || !isDeepStrictEqual(item, projectEntityIndexItem(item.category, entity, item.path))) {
+      throw new Error('Invalid entity shard contents for ' + item.id);
+    }
+  }
+  if (shards.size) throw new Error('Invalid entity shard: unreferenced path ' + shards.keys().next().value);
+}
+
 export function validateTermRules(sidecar) {
   const rules = sidecar?.rules?.rules;
   if (sidecar?.schemaVersion !== '1.0.0' || !sidecar.provenance || !Array.isArray(rules) || rules.length !== 7 || new Set(rules.map(r => r?.ruleId)).size !== 7 || !rules.every(r => r && ['ruleId','sourceText','targetText'].every(k => typeof r[k] === 'string' && r[k].length > 0))) throw new Error('Invalid term-rules sidecar');
@@ -223,6 +266,28 @@ export function buildSiteData({ source, announcements = null, frozen = {}, termR
       blessingIndex.push({ id: item.id, name: item.name, ...(item.values.family ? { family: item.values.family, mark: item.values.mark } : {}), path });
     }
     add('blessings-index', 'domains/blessings-index.json', { gameVersion, category: 'blessings-index', items: blessingIndex });
+    if (data.entities) {
+      const entityIndex = [];
+      const entityCategories = [];
+      for (const [category, kind] of Object.entries(ENTITY_CATEGORIES)) {
+        const file = data.entities[category];
+        const { items, ...fields } = file;
+        const paths = boundedShardPaths(`entities/${category}`, items.map(item => item.id));
+        for (const item of items) {
+          const path = paths.get(item.id);
+          add('entity', path, { ...fields, items: [item] });
+          entityIndex.push(projectEntityIndexItem(category, item, path));
+        }
+        entityCategories.push({ category, kind, count: items.length });
+      }
+      add('entities-index', ENTITIES_INDEX_PATH, { schemaVersion: '1.0.0', gameVersion, category: 'entities-index',
+        dataSchemaVersion: data.skills.schemaVersion, categories: entityCategories, items: entityIndex });
+      for (const row of rows) {
+        if ((row.kind === 'entity' || row.kind === 'entities-index') && row.sizeBytes > MAX_ENTITY_DOCUMENT_BYTES) {
+          throw new Error(`${row.path} exceeds ${MAX_ENTITY_DOCUMENT_BYTES} bytes`);
+        }
+      }
+    }
     if (announcements) add('announcements', 'domains/announcements.json', announcements);
     const changes = buildGameChangesDomain({ versions: source.current.versions, dataByVersion: source.dataByVersion, gameVersion, frozen: frozen[gameVersion] });
     if (changes) add('game-changes', 'domains/game-changes.json', changes);
@@ -239,6 +304,8 @@ export function buildSiteData({ source, announcements = null, frozen = {}, termR
   }
   for (const [name, bytes] of source.rawFiles) {
     if (name === 'current.json') { files.set(`source-data/${name}`, bytes); continue; }
+    // Entity categories (schema 1.3.0) are published only as /data/ domains above.
+    if (Object.hasOwn(ENTITY_CATEGORIES, /^[^/]+\/([A-Za-z]+)\.json$/.exec(name)?.[1] ?? '')) continue;
     const match = /^([^/]+)\/(skills|weapons|blessings|terms)\.json$/.exec(name);
     if (!match) throw new Error(`unexpected raw source path ${name}`);
     const [, version, category] = match;

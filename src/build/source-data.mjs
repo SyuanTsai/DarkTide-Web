@@ -4,7 +4,16 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 const execute = promisify(execFile);
 export const CATEGORIES = ['skills', 'weapons', 'blessings', 'terms'];
-export const SUPPORTED_SCHEMA_VERSIONS = Object.freeze({ '1.0.0': { extended: false, mechanics: false }, '1.1.0': { extended: true, mechanics: false }, '1.2.0': { extended: true, mechanics: true } });
+export const SUPPORTED_SCHEMA_VERSIONS = Object.freeze({ '1.0.0': { extended: false, mechanics: false, entities: false }, '1.1.0': { extended: true, mechanics: false, entities: false }, '1.2.0': { extended: true, mechanics: true, entities: false }, '1.3.0': { extended: true, mechanics: true, entities: true } });
+// Schema 1.3.0 single-entity categories: file name -> id kind (Source-Data pipeline/lib/entities.mjs).
+export const ENTITY_CATEGORIES = Object.freeze({
+  perks: 'perk', stimms: 'stimm', enemies: 'enemy', events: 'event',
+  havocModifiers: 'havoc_modifier', maelstromModifiers: 'maelstrom_modifier',
+  blightMarks: 'blight_mark', bossPools: 'boss_pool', difficulties: 'difficulty',
+  encounters: 'encounter', modes: 'mode',
+});
+export const ENTITY_UNKNOWN_REASONS = Object.freeze(['DYNAMIC_VALUE', 'RUNTIME_REFERENCE', 'FUNCTION_GENERATED', 'NOT_FOUND', 'CONDITIONAL_EXPRESSION']);
+export const ENTITY_UNITS = Object.freeze(['ratio', 'percent', 'seconds', 'meters', 'count', 'points', 'multiplier', 'level']);
 const versionPattern = /^[0-9]+(?:\.[0-9]+){1,3}$/;
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const keysOnly = (value, keys) => object(value) && Object.keys(value).every(key => keys.includes(key));
@@ -109,6 +118,45 @@ function validateItem(item, category, ids, features) {
   }
 }
 
+const entityScalar = v => typeof v === 'string' || typeof v === 'boolean' || typeof v === 'number' && Number.isFinite(v);
+function validateEntityItem(category, item, sourceCommit, ids) {
+  const kind = ENTITY_CATEGORIES[category], label = `${category}/${item?.id}`;
+  requireValue(keysOnly(item, ['id', 'key', 'name', 'explanation', 'errata', 'source', 'values']), `${label} entity properties invalid`);
+  requireValue(typeof item.key === 'string' && /^[a-z0-9_.-]+$/.test(item.key) && item.id === `darktide:${kind}:${item.key}`, `${label} invalid id`);
+  requireValue(!ids.has(item.id), `${label} duplicate id`); ids.add(item.id);
+  const n = item.name;
+  requireValue(keysOnly(n, ['en', 'zh', 'origin']) && Object.keys(n).length === 3 && typeof n.en === 'string' && n.en.length > 0
+    && (n.zh === null || typeof n.zh === 'string' && n.zh.length > 0) && ['official', 'internal'].includes(n.origin), `${label} name invalid`);
+  const e = item.explanation, sections = ['effect', 'conditions', 'calculation', 'notes', 'extra'];
+  requireValue(keysOnly(e, sections) && sections.every(key => typeof e[key] === 'string') && e.effect.length > 0, `${label} explanation invalid`);
+  requireValue(Array.isArray(item.errata) && item.errata.length === 0, `${label} errata must be empty`);
+  const s = item.source;
+  requireValue(keysOnly(s, ['commit', 'files']) && s.commit === sourceCommit && Array.isArray(s.files) && s.files.length > 0
+    && s.files.every(f => location(f) && Object.keys(f).length === 2 && f.path.startsWith('scripts/')), `${label} source invalid`);
+  const fields = item.values?.fields;
+  requireValue(keysOnly(item.values, ['fields']) && object(fields), `${label} values invalid`);
+  for (const [key, v] of Object.entries(fields)) {
+    requireValue(/^[a-z][a-z0-9_]*$/.test(key) && keysOnly(v, ['value', 'unit', 'unknown']) && Object.hasOwn(v, 'value')
+      && (!Object.hasOwn(v, 'unit') || ENTITY_UNITS.includes(v.unit))
+      && (v.value === null ? ENTITY_UNKNOWN_REASONS.includes(v.unknown)
+        : !Object.hasOwn(v, 'unknown') && (entityScalar(v.value) || Array.isArray(v.value) && v.value.length > 0 && v.value.every(x => x === null || entityScalar(x)))),
+    `${label} values.fields.${key} invalid`);
+  }
+}
+export function validateEntityFile(category, file, version) {
+  requireValue(Object.hasOwn(ENTITY_CATEGORIES, category), `unknown entity category ${category}`);
+  requireValue(keysOnly(file, ['schemaVersion', 'category', 'gameVersion', 'sourceCommit', 'textBatch', 'items']), `${version}/${category}.json properties invalid`);
+  requireValue(SUPPORTED_SCHEMA_VERSIONS[file.schemaVersion]?.entities === true, `${version}/${category}.json unsupported schemaVersion ${file.schemaVersion}`);
+  requireValue(file.category === category && file.gameVersion === version && Array.isArray(file.items) && file.items.length > 0, `${version}/${category}.json metadata invalid`);
+  requireValue(/^[a-f0-9]{40}$/.test(file.sourceCommit) && typeof file.textBatch === 'string' && file.textBatch.length > 0, `${version}/${category}.json source metadata invalid`);
+  const ids = new Set();
+  file.items.forEach((item, index) => {
+    validateEntityItem(category, item, file.sourceCommit, ids);
+    requireValue(index === 0 || file.items[index - 1].id < item.id, `${version}/${category}.json items must be sorted by id`);
+  });
+  return file;
+}
+
 export async function loadSourceData({ directory, commit, fixture = false }) {
   directory = path.resolve(directory);
   let head;
@@ -147,6 +195,19 @@ export async function loadSourceData({ directory, commit, fixture = false }) {
     }
     requireValue(CATEGORIES.every(c => files[c].schemaVersion === files.skills.schemaVersion && files[c].sourceCommit === files.skills.sourceCommit && files[c].textBatch === files.skills.textBatch), `${version} files disagree`);
     requireValue(version !== current.gameVersion || files.skills.schemaVersion === current.schemaVersion, `${version} current schemaVersion mismatch`);
+    if (SUPPORTED_SCHEMA_VERSIONS[files.skills.schemaVersion].entities) {
+      const entities = {};
+      for (const category of Object.keys(ENTITY_CATEGORIES)) {
+        const file = validateEntityFile(category, await read(`${version}/${category}.json`), version);
+        requireValue(file.schemaVersion === files.skills.schemaVersion && file.sourceCommit === files.skills.sourceCommit && file.textBatch === files.skills.textBatch, `${version} files disagree`);
+        entities[category] = file;
+      }
+      files.entities = entities;
+    } else {
+      for (const category of Object.keys(ENTITY_CATEGORIES)) {
+        requireValue(!await lstat(path.join(directory, 'data', version, `${category}.json`)).catch(() => null), `${version}/${category}.json requires schemaVersion 1.3.0`);
+      }
+    }
     dataByVersion[version] = files;
   }
   return { current, dataByVersion, rawFiles, commit: head ?? current.sourceCommit };

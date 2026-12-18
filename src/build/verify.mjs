@@ -1,5 +1,5 @@
 import { MAX_SOURCE_MANIFEST_BYTES } from '../../web/source-client.mjs';
-import { validateSkillShardMapping, validateSkillShardRows, validateWeaponSeriesMapping } from './site-data.mjs';
+import { validateEntityShardMapping, validateSkillShardMapping, validateSkillShardRows, validateWeaponSeriesMapping, SOURCE_DOCUMENT_REWRITES } from './site-data.mjs';
 import { verifyTransport } from './transport.mjs';
 import { jsonBytes, sha256, hashNamedFiles, safeRelativePath } from '../static/common.mjs';
 import { verifyHashedModuleGraph } from '../static/module-graph.mjs';
@@ -33,6 +33,8 @@ export function verifySourceStaticFiles(files, version, { transportOptions } = {
     for(const row of manifest.files)if(!Array.isArray(row.dependencies)||row.dependencies.some(p=>!paths.has(p)))fail('missing domain dependency');
     validateSkillShardRows(manifest.files);
     validateSkillShardMapping(manifest.files, path => JSON.parse(files.get(`data/${dataRevision}/${path}`)));
+    if(manifest.files.some(row=>row.kind==='entities-index')!==(manifest.source.dataSchemaVersion==='1.3.0'))fail('entity domains must match data schema 1.3.0');
+    validateEntityShardMapping(manifest.files, path => JSON.parse(files.get(`data/${dataRevision}/${path}`)));
   }
   const sourceCurrent=JSON.parse(files.get('source-data/current.json'));
   if(sourceCurrent.gameVersion!==version.game_version || JSON.stringify(sourceCurrent.versions)!==JSON.stringify(version.game_releases.map(p=>p.game_version)))fail('source current versions mismatch');
@@ -57,7 +59,7 @@ export function verifySourceStaticFiles(files, version, { transportOptions } = {
   const history=new Map([...files].filter(([name])=>name.startsWith('history/')));verifyW14HistoryPublicFiles({manifestBytes:history.get('history/1.13.1/manifest.json'),projectionBytes:history.get('history/1.13.1/player-index.json')});
   for(const [name,bytes]of history){used.add(name);identity.set(name,bytes);}
   if(files.get('_headers')?.toString()!==sourceDataHeaders())fail('header policy mismatch');
-  if(files.get('_redirects')?.toString()!==renderStaticRewrites({redirects:[]},{includeAnnouncements:true,includeHistory:true})+'/terms/* / 200\n')fail('document rewrite policy mismatch');
+  if(files.get('_redirects')?.toString()!==renderStaticRewrites({redirects:[]},{includeAnnouncements:true,includeHistory:true})+SOURCE_DOCUMENT_REWRITES)fail('document rewrite policy mismatch');
   if(hashNamedFiles(identity)!==version.build_id)fail('build identity mismatch');
   if(files.size!==used.size||[...files.keys()].some(name=>!used.has(name)))fail('unexpected output file');
   const robots=files.get('robots.txt')?.toString()??'';const siteOrigin=/Sitemap: (https:\/\/[^/]+)\/sitemap.xml/.exec(robots)?.[1]??null;
