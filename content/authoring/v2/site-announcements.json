@@ -19338,47 +19338,132 @@
     {
       "announcementId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes",
       "scope": "site",
-      "title": "已知問題｜戰鬥修女與 NVIDIA RTX 50 系列 GPU 崩潰",
+      "title": "已知問題｜戰鬥修女與 NVIDIA RTX 50 系列 GPU 崩潰（已於 1.14.1 修正）",
       "publishedOn": "2026-12-08",
-      "revision": 1,
+      "revision": 2,
       "source": {
         "kind": "site-owner",
         "locator": "DarkTide-Web 編輯部",
-        "sha256": "64f08b69deb4e5d5783960bb70ae03eeb7a3b63c0b16d0756423a3e7cbf9ac80"
+        "sha256": "3fa5b2ab1d9e4f7f7d32ed85755a77d9bb1dae983e815209143aeeb5ffc703ef"
       },
       "blocks": [
         {
-          "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:block:1",
+          "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:1",
           "kind": "paragraph",
-          "text": "Fatshark 技術支援於台灣時間 2026 年 12 月 7 日 23:54 公開說明，部分使用 NVIDIA RTX 50 系列顯示卡的玩家回報，在遊玩戰鬥修女職業時發生 GPU 崩潰。"
+          "text": "本文整理 Fatshark 技術支援討論串 #128456 的官方說明。內容以台灣時間 2026 年 12 月 18 日讀取的討論串為準，時間均換算為台灣時間。"
         },
         {
-          "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:block:2",
+          "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:2",
           "kind": "heading",
           "level": 1,
           "text": "目前狀態"
         },
         {
-          "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:block:3",
+          "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:3",
           "kind": "paragraph",
-          "text": "Fatshark 正在調查玩家回報。截至台灣時間 12 月 8 日，官方尚未公布修復時間或暫時解法。"
+          "text": "RTX 50 系列的崩潰已在 Hotfix 1.14.1 修正。Fatshark 於 12 月 8 日 19:51 宣布修正上線，請先將遊戲更新至 1.14.1 以上版本。"
         },
         {
-          "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:block:4",
+          "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:4",
+          "kind": "paragraph",
+          "text": "RTX 30、40 系列也有較少數的 GPU 停止回應崩潰回報，官方尚未確認與本問題有關，表示會在修正上線後持續觀察。"
+        },
+        {
+          "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:5",
           "kind": "heading",
           "level": 1,
-          "text": "回報崩潰"
+          "text": "受影響範圍"
         },
         {
-          "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:block:5",
+          "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:6",
+          "kind": "list",
+          "ordered": false,
+          "items": [
+            {
+              "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:7",
+              "text": "顯示卡：NVIDIA RTX 50 系列，搭配當時最新的驅動程式（621 版起）。"
+            },
+            {
+              "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:8",
+              "text": "職業：戰鬥修女（Sisters Novitiate）。"
+            },
+            {
+              "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:9",
+              "text": "原因：官方修正說明指出，戰鬥修女的一個著色器與新版 NVIDIA 驅動程式組合時會造成崩潰。"
+            }
+          ]
+        },
+        {
+          "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:10",
+          "kind": "heading",
+          "level": 1,
+          "text": "官方處理經過"
+        },
+        {
+          "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:11",
+          "kind": "list",
+          "ordered": false,
+          "items": [
+            {
+              "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:12",
+              "text": "12 月 7 日 23:54：官方開始調查 RTX 50 系列玩家遊玩戰鬥修女時的 GPU 崩潰，並把相關回報合併到同一討論串。"
+            },
+            {
+              "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:13",
+              "text": "12 月 8 日 00:35：官方判斷與驅動程式有關。暫時解法是退回 621 版之前的驅動程式，經確認可用的版本為 610.62 與 617.42。"
+            },
+            {
+              "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:14",
+              "text": "12 月 8 日 00:42：官方提供不需退回驅動程式的替代解法：在遊戲設定中開啟「在準心處顯示信仰條」（Show Faith Bar at Crosshair）。"
+            },
+            {
+              "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:15",
+              "text": "12 月 8 日 02:31：官方已找出原因，修正排入 Hotfix 1.14.1。"
+            },
+            {
+              "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:16",
+              "text": "12 月 8 日 18:13：官方同時調查 RTX 30、40 系列的 GPU 停止回應崩潰。"
+            },
+            {
+              "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:17",
+              "text": "12 月 8 日 19:51：Hotfix 1.14.1 上線，修正 RTX 50 系列的崩潰。"
+            }
+          ]
+        },
+        {
+          "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:18",
+          "kind": "heading",
+          "level": 1,
+          "text": "更新後仍會崩潰"
+        },
+        {
+          "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:19",
           "kind": "paragraph",
-          "text": "Fatshark 技術支援已將相關回報集中到同一個討論串，並請遇到問題的玩家提供崩潰報告，以協助調查。"
+          "text": "上述兩個暫時解法是 1.14.1 之前的應急方式。更新後若仍崩潰，請在討論串回報並附上崩潰報告或主控台記錄。官方在後續回覆中也建議先停用模組測試；若記錄顯示 GPU 停止回應，可用驅動程式移除工具完整移除後重新安裝最新驅動程式，並關閉超頻、檢查記憶體穩定性。"
         },
         {
-          "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:block:6",
+          "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:20",
+          "kind": "heading",
+          "level": 1,
+          "text": "參考連結"
+        },
+        {
+          "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:21",
           "kind": "link",
-          "text": "Fatshark 技術支援原文與回報串",
+          "text": "Fatshark 技術支援原文與崩潰回報串（#128456）",
           "href": "https://forums.fatsharkgames.com/t/known-issue-sisters-novitiate-nvidia-50-series-gpu-crashes/128456"
+        },
+        {
+          "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:22",
+          "kind": "link",
+          "text": "Hotfix 1.14.1 更新說明（Fatshark 論壇）",
+          "href": "https://forums.fatsharkgames.com/t/hotfix-1-14-1-patch-notes/128619"
+        },
+        {
+          "blockId": "site:darktide:announcement:2026-12-08-sisters-novitiate-nvidia-50-series-crashes:r2:23",
+          "kind": "link",
+          "text": "如何提供崩潰報告與主控台記錄（Fatshark 支援中心）",
+          "href": "https://support.fatshark.se/hc/en-us/articles/360017633918--PC-How-to-Provide-a-Crash-Report-Console-Log-Launcher-Log-or-user-settings-config"
         }
       ],
       "assets": []
