@@ -7,6 +7,7 @@ import { buildWeaponFamilies } from './weapon-families.mjs';
 import { buildIconPresentation } from './icon-presentation.mjs';
 import { isSourceDomainPath, MAX_SOURCE_MANIFEST_BYTES } from '../../web/source-client.mjs';
 import { WEAPONS_INDEX_PATH, assertWeaponSeriesItems, weaponSeriesId, weaponSeriesIndex } from '../../web/source-weapon-series.mjs';
+import { ANNOUNCEMENTS_INDEX_PATH, announcementShardMatches, announcementShardPrefix, announcementShardRows, assertAnnouncementDescriptors, projectAnnouncementIndexItem } from '../../web/source-announcements.mjs';
 // Same per-file limit as scripts/content/contract-release.mjs (MAX_DOMAIN_BYTES).
 export const MAX_DOMAIN_BYTES = 16 * 1024 * 1024;
 export function validateTermRules(sidecar) {
@@ -85,6 +86,33 @@ export function validateSkillShardMapping(rows, readDomain) {
     }
   }
   if (shards.size) throw new Error('Invalid skill shard: unreferenced path ' + shards.values().next().value);
+}
+
+export function announcementShardPaths(ids, hash = value => sha256(Buffer.from(value, 'utf8'))) {
+  const paths = new Map(); const owners = new Map();
+  for (const id of ids) {
+    const path = `domains/announcements/${announcementShardPrefix(id)}-${hash(id).slice(0, 16)}.json`;
+    if (!isSourceDomainPath(path)) throw new Error(`Invalid announcement shard path for ${id}: ${path}`);
+    if (owners.has(path)) throw new Error(`announcement shard filename collision: ${owners.get(path)} and ${id}`);
+    owners.set(path, id); paths.set(id, path);
+  }
+  return paths;
+}
+
+// Build-side check of the announcement split: descriptors, index-to-shard bijection, path derivation and projection.
+export function validateAnnouncementShardMapping(rows, readDomain) {
+  assertAnnouncementDescriptors(rows);
+  if (!rows.some(row => row.kind === 'announcements-index')) return;
+  const index = readDomain(ANNOUNCEMENTS_INDEX_PATH);
+  announcementShardRows(rows, index);
+  const expected = announcementShardPaths(index.items.map(item => item.announcementId));
+  for (const item of index.items) {
+    if (expected.get(item.announcementId) !== item.path) throw new Error('Invalid announcement shard path for ' + item.announcementId + ': ' + item.path);
+    const shard = readDomain(item.path);
+    if (!announcementShardMatches(shard, item) || !isDeepStrictEqual(item, projectAnnouncementIndexItem(shard.items[0], item.path))) {
+      throw new Error('Invalid announcement shard contents for ' + item.announcementId + ': ' + item.path);
+    }
+  }
 }
 
 export function weaponFamilyPaths(families, hash) {
@@ -223,7 +251,15 @@ export function buildSiteData({ source, announcements = null, frozen = {}, termR
       blessingIndex.push({ id: item.id, name: item.name, ...(item.values.family ? { family: item.values.family, mark: item.values.mark } : {}), path });
     }
     add('blessings-index', 'domains/blessings-index.json', { gameVersion, category: 'blessings-index', items: blessingIndex });
-    if (announcements) add('announcements', 'domains/announcements.json', announcements);
+    if (announcements) {
+      const announcementPaths = announcementShardPaths(announcements.items.map(item => item.announcementId));
+      const announcementIndex = announcements.items.map(item => {
+        const path = announcementPaths.get(item.announcementId);
+        add('announcement', path, { category: 'announcements', items: [item] });
+        return projectAnnouncementIndexItem(item, path);
+      });
+      add('announcements-index', ANNOUNCEMENTS_INDEX_PATH, { category: 'announcements-index', items: announcementIndex });
+    }
     const changes = buildGameChangesDomain({ versions: source.current.versions, dataByVersion: source.dataByVersion, gameVersion, frozen: frozen[gameVersion] });
     if (changes) add('game-changes', 'domains/game-changes.json', changes);
     rows.sort((a, b) => compareUtf8(a.path, b.path));

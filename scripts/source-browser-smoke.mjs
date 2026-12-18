@@ -192,8 +192,17 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
       await goto('/blessings/?id=darktide%3Ablessing%3Afixture_a');assert.ok((await page.locator('.source-errata').first().innerText()).includes('勘誤'));
     }
     const announcementCount = (await loadAnnouncements(repoRoot)).items.length;
-    await goto('/announcements/');assert.equal(await page.locator('.shared-announcement-entry').count(),announcementCount);{const dates=await page.locator('.shared-announcement-entry .shared-muted').allInnerTexts();assert.deepEqual(dates,[...dates].sort().reverse(),'announcements must list newest first');}
+    // SYP-740: the list reads only the announcement index; one detail page reads exactly one shard.
+    const announcementRequests = [];
+    const trackAnnouncements = request => { const { pathname } = new URL(request.url()); if (/^\/data\/[^/]+\/domains\/announcements(?:\/|[-.])/.test(pathname)) announcementRequests.push(pathname); };
+    page.on('request', trackAnnouncements);
+    await goto('/announcements/');
+    assert.ok(announcementRequests.some(path => path.endsWith('/domains/announcements-index.json')), 'announcement list must read the index');
+    assert.deepEqual(announcementRequests.filter(path => !path.endsWith('/domains/announcements-index.json')), [], 'announcement list must not read shards or the retired monolith');
+    assert.equal(await page.locator('.shared-announcement-entry').count(),announcementCount);{const dates=await page.locator('.shared-announcement-entry .shared-muted').allInnerTexts();assert.deepEqual(dates,[...dates].sort().reverse(),'announcements must list newest first');}
     await page.locator('.shared-announcement-entry a[href^="/announcements/"]').first().click();await page.locator('.shared-announcement-content').waitFor();
+    assert.equal(announcementRequests.filter(path => /\/domains\/announcements\//.test(path)).length, 1, 'announcement detail must read exactly one shard');
+    page.off('request', trackAnnouncements);
     visualRoutes.set('announcement-detail',new URL(page.url()).pathname+new URL(page.url()).search);
     await goto('/history/1.13.1/');assert.match(await page.locator('#main').innerText(),/1.13.1 歷史資料/);
     for (const width of [390, 768, 1440]) {

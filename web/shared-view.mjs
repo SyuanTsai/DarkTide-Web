@@ -1,3 +1,4 @@
+import { ANNOUNCEMENT_SHARD_PATH } from './source-announcements.mjs';
 import { formatSkillName, isGamesLanternSkillImageUrl, isMediaAssetsAttachmentUrl, skillTreeProblem, validatedSkillNameValues } from './skill-presentation.mjs';
 
 export function sourceChangeValueText(value) {
@@ -465,6 +466,17 @@ export function validateAnnouncement(row, gameReleaseId) {
     blocks,
     assets: [...assets.values()],
   };
+}
+
+// Index rows share the announcement metadata checks; the placeholder body only satisfies the
+// block validator and is never rendered. The detail page validates the full shard separately.
+export function validateAnnouncementIndexItem(row, gameReleaseId) {
+  if (!isObject(row)) throw new Error('announcement index item must be an object');
+  const { path, heading, ...fields } = row;
+  if (typeof path !== 'string' || !ANNOUNCEMENT_SHARD_PATH.test(path)) throw new Error('announcement index path is invalid');
+  if (Object.hasOwn(row, 'heading') && Object.hasOwn(row, 'title')) throw new Error('announcement index heading is only for untitled announcements');
+  const { blocks, assets, ...validated } = validateAnnouncement({ ...fields, blocks: [{ blockId: 'index', kind: 'paragraph', text: '-' }], assets: [] }, gameReleaseId);
+  return { ...validated, ...(Object.hasOwn(row, 'heading') ? { heading: announcementText(heading, 'announcement index heading') } : {}), path };
 }
 
 function deepFreeze(value) {

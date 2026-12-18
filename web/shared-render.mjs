@@ -1,4 +1,4 @@
-import { sourceItemPresentation, sourceChangeValueText, sourceSkillPresentation, sourceIconPresentation, sourceWeaponFamilies, createSharedViewModel, validateAnnouncement } from './shared-view.mjs';
+import { sourceItemPresentation, sourceChangeValueText, sourceSkillPresentation, sourceIconPresentation, sourceWeaponFamilies, createSharedViewModel, validateAnnouncement, validateAnnouncementIndexItem } from './shared-view.mjs';
 import { formatSkillName } from './skill-presentation.mjs';
 
 export function blessingListTier(applicability) {
@@ -1973,7 +1973,7 @@ function renderGameChanges(main, result, url) {
 }
 
 function announcementTitle(item) {
-  return item.title ?? item.blocks.find(block => block.kind === 'heading')?.text ?? `公告 ${item.publishedOn}`;
+  return item.title ?? item.heading ?? item.blocks?.find(block => block.kind === 'heading')?.text ?? `公告 ${item.publishedOn}`;
 }
 
 function renderAnnouncementMetadata(parent, item) {
@@ -2547,8 +2547,11 @@ function renderSourcePage({ main, buildMeta, result, url }) {
   const domain = kind => result.domains.find(d=>d.kind===kind)?.document;
   const route = url.pathname.split('/')[1];
   if(route==='announcements') {
-    const items=(domain('announcements')?.items ?? []).map(item=>validateAnnouncement(item,`darktide:${result.manifest.gameVersion}`));
-    renderAnnouncements(main,{...result,view:{getAnnouncements:()=>({status:'ready',items}),getAnnouncement:id=>items.find(i=>i.announcementId===id)}},url,buildMeta);
+    const gameReleaseId=`darktide:${result.manifest.gameVersion}`;
+    const items=(domain('announcements-index')?.items ?? []).map(item=>validateAnnouncementIndexItem(item,gameReleaseId));
+    const shard=domain('announcement')?.items?.[0];
+    const detail=shard ? validateAnnouncement(shard,gameReleaseId) : null;
+    renderAnnouncements(main,{...result,view:{getAnnouncements:()=>({status:'ready',items}),getAnnouncement:id=>detail?.announcementId===id ? detail : null}},url,buildMeta);
   } else if(route==='game-changes') {
     const changes=domain('game-changes');
     if(changes?.web) {

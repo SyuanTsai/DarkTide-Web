@@ -20,7 +20,7 @@ test('InterT10_離線基準保留公告變更與譯名規則', async () => {
   for (const category of ['skills', 'weapons', 'blessings', 'terms']) source.rawFiles.set(`1.13.4/${category}.json`, source.rawFiles.get(`9.9.1/${category}.json`));
   const bundle = buildSiteData({ source, announcements: await loadAnnouncements(root), frozen: { '1.13.4': frozen }, termRules: sidecar });
   const readDomain = name => JSON.parse(bundle.files.get(`data/${bundle.current.data_revision}/domains/${name}.json`));
-  const ids = new Set(readDomain('announcements').items.map(x => x.announcementId));
+  const ids = new Set(readDomain('announcements-index').items.map(x => x.announcementId));
   assert.equal(baseline.announcements.length, 8); for (const row of baseline.announcements) assert.ok(ids.has(row.id));
   assert.deepEqual(readDomain('game-changes').web.gameChanges, frozen.web.gameChanges); assert.equal(frozen.web.gameChanges.length, 18);
   const rules = readDomain('term-rules').rules.rules; assert.deepEqual(rules, sidecar.rules.rules);

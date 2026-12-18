@@ -1,5 +1,6 @@
 // Direct Source-Data consumer. Retained W02 clients remain available separately.
 import { WEAPONS_INDEX_PATH, assertWeaponSeriesItems, weaponSeriesIndex } from './source-weapon-series.mjs';
+import { ANNOUNCEMENTS_INDEX_PATH, announcementShardMatches, announcementShardRows } from './source-announcements.mjs';
 export const MAX_SOURCE_MANIFEST_BYTES = 512 * 1024;
 const hash = async bytes => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
 const jsonBytes = value => new TextEncoder().encode(JSON.stringify(value, null, 2) + '\n');
@@ -71,7 +72,7 @@ export function createSourceClient({ build, fetchImpl = globalThis.fetch.bind(gl
     };
     const kind = pathname.split('/')[1];
     const query=new URLSearchParams(search);
-    const kinds = {skills:['skills-index','terms','term-rules','skill-presentation'],terms:['terms','term-rules'],weapons:['weapons-index','icon-presentation',...(query.has('family')||query.has('id')?['blessings-index']:[])],blessings:['blessings-index','icon-presentation'],'game-changes':['game-changes'],announcements:['announcements']}[kind] ?? [];
+    const kinds = {skills:['skills-index','terms','term-rules','skill-presentation'],terms:['terms','term-rules'],weapons:['weapons-index','icon-presentation',...(query.has('family')||query.has('id')?['blessings-index']:[])],blessings:['blessings-index','icon-presentation'],'game-changes':['game-changes'],announcements:['announcements-index']}[kind] ?? [];
     for(const name of kinds)await load(manifest.files.find(f=>f.kind===name));
     // Home artwork is an enhancement, not a dependency of navigation.
     // Only existing version-verified index/presentation documents are eligible;
@@ -119,6 +120,14 @@ export function createSourceClient({ build, fetchImpl = globalThis.fetch.bind(gl
           throw new Error('Invalid index shard');
         }
       }
+    }
+    // Announcement list pages read only the index; ?id= adds exactly one verified shard.
+    const announcementIndex = kind === 'announcements' ? selected.get(ANNOUNCEMENTS_INDEX_PATH)?.document : null;
+    if (announcementIndex) {
+      release.announcementShardMapping ??= Promise.resolve().then(() => announcementShardRows(manifest.files, announcementIndex));
+      const announcementRows = await release.announcementShardMapping;
+      const item = query.has('id') ? announcementIndex.items.find(entry => entry.announcementId === query.get('id')) : null;
+      if (item && !announcementShardMatches(await load(announcementRows.get(item.path)), item)) throw new Error('Invalid index shard');
     }
     return { status:'ready',sourceData:true,pointer,manifest,domains:[...selected.values()],versions:build.game_releases,fixtureOnly:build.package_kind==='fixture' };
   } };

@@ -1,11 +1,23 @@
 import { MAX_SOURCE_MANIFEST_BYTES } from '../../web/source-client.mjs';
-import { validateSkillShardMapping, validateSkillShardRows, validateWeaponSeriesMapping } from './site-data.mjs';
+import { validateAnnouncementShardMapping, validateSkillShardMapping, validateSkillShardRows, validateWeaponSeriesMapping } from './site-data.mjs';
 import { verifyTransport } from './transport.mjs';
 import { jsonBytes, sha256, hashNamedFiles, safeRelativePath } from '../static/common.mjs';
 import { verifyHashedModuleGraph } from '../static/module-graph.mjs';
 import { verifyW14HistoryPublicFiles } from '../../scripts/content/contract-w14-history.mjs';
 import { sourceDataHeaders } from './headers.mjs';
 import { renderStaticRewrites } from '../static/routing-policy.mjs';
+// SYP-740: the manifest limit is shared with the browser extension and fails closed, and raising it
+// needs a store review. Warn well before the limit so the cross-repo manifest contract change can start.
+export const SOURCE_MANIFEST_WARNING_RATIO = 0.85;
+export function sourceManifestUsageWarning(byteLength, limit = MAX_SOURCE_MANIFEST_BYTES) {
+  if (byteLength <= limit * SOURCE_MANIFEST_WARNING_RATIO) return null;
+  return `Source manifest uses ${(byteLength / limit * 100).toFixed(1)}% (${byteLength}/${limit} bytes) of the browser and extension limit; `
+    + `above ${SOURCE_MANIFEST_WARNING_RATIO * 100}% open the cross-repo manifest contract change before adding more domain files.`;
+}
+function reportManifestUsage(byteLength) {
+  const warning = sourceManifestUsageWarning(byteLength);
+  if (warning) console.warn((process.env.GITHUB_ACTIONS === 'true' ? '::warning::' : 'Warning: ') + warning);
+}
 export function verifySourceStaticFiles(files, version, { transportOptions } = {}) {
   const fail=message=>{throw new Error(`Source static artifact: ${message}`);};
   const artifact=JSON.parse(files.get('artifact-manifest.json'));
@@ -19,6 +31,7 @@ export function verifySourceStaticFiles(files, version, { transportOptions } = {
     if(!/^[a-f0-9]{64}$/.test(pointer.data_revision) || pointer.manifest_path!==`/data/${pointer.data_revision}/manifest.json`)fail('unsafe pointer');
     const name=pointer.manifest_path.slice(1),bytes=files.get(name);if(!bytes||sha256(bytes)!==pointer.manifest_sha256)fail('manifest hash mismatch');
     if (bytes.length > MAX_SOURCE_MANIFEST_BYTES) fail('source manifest exceeds browser byte limit');
+    reportManifestUsage(bytes.length);
     used.add(name);identity.set(name,bytes);
     const manifest=JSON.parse(bytes);const {dataRevision,...material}=manifest;
     if(dataRevision!==pointer.data_revision || sha256(jsonBytes(material))!==dataRevision || manifest.schemaVersion!=='3.1.0' || manifest.gameVersion!==pointer.game_version)fail('manifest identity mismatch');
@@ -33,6 +46,7 @@ export function verifySourceStaticFiles(files, version, { transportOptions } = {
     for(const row of manifest.files)if(!Array.isArray(row.dependencies)||row.dependencies.some(p=>!paths.has(p)))fail('missing domain dependency');
     validateSkillShardRows(manifest.files);
     validateSkillShardMapping(manifest.files, path => JSON.parse(files.get(`data/${dataRevision}/${path}`)));
+    validateAnnouncementShardMapping(manifest.files, path => JSON.parse(files.get(`data/${dataRevision}/${path}`)));
   }
   const sourceCurrent=JSON.parse(files.get('source-data/current.json'));
   if(sourceCurrent.gameVersion!==version.game_version || JSON.stringify(sourceCurrent.versions)!==JSON.stringify(version.game_releases.map(p=>p.game_version)))fail('source current versions mismatch');
