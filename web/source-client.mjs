@@ -71,7 +71,7 @@ export function createSourceClient({ build, fetchImpl = globalThis.fetch.bind(gl
     };
     const kind = pathname.split('/')[1];
     const query=new URLSearchParams(search);
-    const kinds = {skills:['skills-index','terms','term-rules','skill-presentation'],terms:['terms','term-rules'],weapons:['weapons-index','icon-presentation',...(query.has('family')||query.has('id')?['blessings-index']:[])],blessings:['blessings-index','icon-presentation'],'game-changes':['game-changes'],announcements:['announcements']}[kind] ?? [];
+    const kinds = {skills:['skills-index','terms','term-rules','skill-presentation'],terms:['terms','term-rules'],weapons:['weapons-index','icon-presentation',...(query.has('family')||query.has('id')?['blessings-index']:[])],blessings:['blessings-index','icon-presentation'],'game-changes':['game-changes'],announcements:['announcements'],mechanics:['entities-index']}[kind] ?? [];
     for(const name of kinds)await load(manifest.files.find(f=>f.kind===name));
     // Home artwork is an enhancement, not a dependency of navigation.
     // Only existing version-verified index/presentation documents are eligible;
@@ -88,6 +88,18 @@ export function createSourceClient({ build, fetchImpl = globalThis.fetch.bind(gl
       }
     }
 
+    // Entity detail: exactly one shard named by the verified entities index.
+    if (kind === 'mechanics' && query.has('id')) {
+      const index = selected.get('domains/entities-index.json')?.document;
+      const category = pathname.split('/')[2];
+      const item = (index?.items ?? []).find(row => row.id === query.get('id') && row.category === category);
+      if (item) {
+        const row = manifest.files.find(file => file.path === item.path);
+        if (!row || row.kind !== 'entity') throw new Error('Invalid index shard');
+        const document = await load(row);
+        if (document?.category !== category || !Array.isArray(document.items) || document.items.length !== 1 || document.items[0]?.id !== item.id) throw new Error('Invalid index shard');
+      }
+    }
     const weaponIndex = kind === 'weapons' ? selected.get(WEAPONS_INDEX_PATH)?.document : null;
     if (weaponIndex?.schemaVersion === '1.0.0') {
       release.weaponSeriesMapping ??= weaponSeriesIndex(manifest.files, weaponIndex, requested);

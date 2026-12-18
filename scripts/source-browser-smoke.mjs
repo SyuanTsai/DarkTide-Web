@@ -28,7 +28,9 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
       await goto('/');
       await page.locator('.design-home-hero').waitFor();
       const nav = page.locator('.design-home-grid');
-      assert.equal(await nav.locator('a').count(), 6);
+      const currentPointer = version.game_releases.find(row => row.game_version === version.game_version);
+      const currentManifest = await (await page.request.get(origin + currentPointer.manifest_path)).json();
+      assert.equal(await nav.locator('a').count(), currentManifest.files.some(row => row.kind === 'entities-index') ? 7 : 6);
       assert.ok(await nav.locator('a').evaluateAll(links => links.every(link => new URL(link.href).searchParams.has('version'))));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'homepage must fit viewport ' + width);
       await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() === '#141416');
@@ -176,6 +178,37 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
         modelItems.filter(item => item.mark === selectedMark.mark || item.id === selectedMark.mark).map(item => item.id),
         'the legacy mark value still selects the matching marks');
       assert.deepEqual(weaponRequests, [weaponsPath, prefix + firstMark.path], 'legacy mark page requests the same series shard');
+      // Schema 1.3.0 game mechanics: hub, list (index only) and detail (exactly one shard); older versions show a no-data state.
+      const entityIndexRow = manifest.files.find(row => row.kind === 'entities-index');
+      const entityRoute = (category, query = {}) => `/mechanics/${category ? category + '/' : ''}?` + new URLSearchParams({ ...query, ...params });
+      if (entityIndexRow) {
+        const entityIndex = await (await page.request.get(origin + prefix + entityIndexRow.path)).json();
+        const entityRequests = [];
+        const onEntityRequest = request => { const { pathname } = new URL(request.url()); if (pathname.startsWith(prefix + 'domains/entities/')) entityRequests.push(pathname); };
+        page.on('request', onEntityRequest);
+        await goto(entityRoute(null));
+        assert.equal(await page.locator('#main [data-entity-category]').count(), entityIndex.categories.length);
+        const [firstCategory] = entityIndex.categories;
+        await goto(entityRoute(firstCategory.category));
+        assert.equal(await page.locator('#main .source-entity-entry').count(), firstCategory.count);
+        assert.deepEqual(entityRequests, [], 'entity list requests no detail shard');
+        const entity = entityIndex.items.find(item => item.category === firstCategory.category);
+        await goto(entityRoute(firstCategory.category, { id: entity.id }));
+        const shard = await (await page.request.get(origin + prefix + entity.path)).json();
+        assert.equal(await page.locator('#main .source-entity-table tbody tr').count(), Object.keys(shard.items[0].values.fields).length);
+        assert.deepEqual(entityRequests, [prefix + entity.path], 'entity detail requests exactly the selected shard');
+        page.off('request', onEntityRequest);
+        if (pointer.game_version === version.game_version) {
+          visualRoutes.set('mechanics', entityRoute(null));
+          const widest = entityIndex.categories.reduce((a, b) => b.count > a.count ? b : a);
+          visualRoutes.set('mechanics-list', entityRoute(widest.category));
+          visualRoutes.set('mechanics-detail', entityRoute(firstCategory.category, { id: entity.id }));
+        }
+      } else {
+        await goto(entityRoute(null));
+        assert.equal(await page.locator('#main .source-entities-empty').count(), 1, 'a version without entity data shows the no-data state');
+        visualRoutes.set('mechanics-empty-' + pointer.game_version, entityRoute(null));
+      }
       await goto(`/terms/?version=${pointer.game_version}`);
       assert.ok(await page.locator('nav[aria-label="術語分類"] a').count());
       await goto(`/game-changes/?version=${pointer.game_version}`);
@@ -207,6 +240,7 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
           assert.ok((await frame.boundingBox()).width >= 100,'weapon art frame at '+width);
         }
         if (name === 'not-found') assert.equal(await page.locator('#main h1').innerText(),'找不到');
+        if (process.env.SMOKE_SCREENSHOT_DIR && name.startsWith('mechanics')) await page.screenshot({ path: `${process.env.SMOKE_SCREENSHOT_DIR}/${name}-${width}.png`, fullPage: true });
       }
     }
     await page.setViewportSize({width:390,height:844});

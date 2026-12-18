@@ -1,5 +1,6 @@
 import { sourceItemPresentation, sourceChangeValueText, sourceSkillPresentation, sourceIconPresentation, sourceWeaponFamilies, createSharedViewModel, validateAnnouncement } from './shared-view.mjs';
 import { formatSkillName } from './skill-presentation.mjs';
+import { renderSourceEntities, ENTITY_ROUTE } from './source-entities.mjs';
 
 export function blessingListTier(applicability) {
   return applicability.tiers?.includes(4) ? 4 : applicability.tiers?.[0];
@@ -2562,6 +2563,10 @@ function renderSourcePage({ main, buildMeta, result, url }) {
         for(const field of change.fields ?? []) article.append(node('p',`${field.path}：${sourceChangeValueText(field.previous)} → ${sourceChangeValueText(field.current)}`));main.append(article);
       }
     }
+  } else if(route===ENTITY_ROUTE) {
+    renderSourceEntities({ main, result, url, domain, setMetadata, renderSearch, syncSharedSearchQuery, renderNotFound: renderSourceNotFound });
+    main.focus();
+    return;
   } else if(['skills','weapons','blessings','terms'].includes(route)) {
     if (url.pathname !== `/${route}/` && url.pathname !== `/${route}`) return renderSourceNotFound(main, url);
     const labels={skills:'技能／天賦',weapons:'武器',blessings:'祝福',terms:'術語'};main.append(node('h1',labels[route]));
@@ -2745,6 +2750,7 @@ function renderSourcePage({ main, buildMeta, result, url }) {
       ['weapons','武器','武器型號與素質'], ['skills','技能','職業天賦樹與技能效果'],
       ['blessings','祝福','祝福效果與等級'], ['terms','術語','繁體中文譯名與規則'],
       ['game-changes','遊戲變更紀錄','版本差異與更新紀錄'], ['announcements','公告','遊戲公告與消息'],
+      ...(result.manifest.files?.some(row => row.kind === 'entities-index') ? [[ENTITY_ROUTE,'遊戲機制','特長、興奮劑、敵人、任務事件與修正']] : []),
     ]) {
       const card = link(homeHref(route), null, 'surface category-card');
       const icons = categoryArtwork[route];
