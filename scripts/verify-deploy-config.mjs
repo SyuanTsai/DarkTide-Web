@@ -26,7 +26,7 @@ export function assertDeployWorkflow(workflow){
  const steps=workflow.jobs.deploy.steps;
  const pinned=steps.find(s=>s.with?.repository==='SyuanTsai/Darktide-GamesLantern-Assisted-Translation');
  assert.equal(pinned?.uses,'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803');
- assert.equal(pinned.with.ref,'d224d605310ad5518df9262e1e951b88800fe1c3');
+ assert.equal(pinned.with.ref,'6458fdf08c2a50386b1e1a76ccd833f2da62989d');
  assert.equal(pinned.with.path,'.extension-reader'); assert.equal(pinned.with['persist-credentials'],false);
  const index=command=>steps.findIndex(s=>s.run?.includes(command));
  const staticIndex=index('scripts/verify-static.mjs dist'), browserIndex=index('scripts/browser-smoke.mjs dist');

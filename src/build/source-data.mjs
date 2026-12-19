@@ -76,8 +76,9 @@ function validateItem(item, category, ids, features) {
   requireValue(!Object.hasOwn(item.explanation, 'effectOrigin') || (features.extended && ['skills', 'blessings'].includes(category) && ['official', 'unofficial-translation'].includes(item.explanation.effectOrigin)), `${label} effectOrigin invalid`);
   requireValue(!Object.hasOwn(item, 'retainedFrom') || (features.extended && keysOnly(item.retainedFrom, ['gameVersion','sourceCommit','textBatch']) && typeof item.retainedFrom.gameVersion === 'string' && versionPattern.test(item.retainedFrom.gameVersion) && typeof item.retainedFrom.sourceCommit === 'string' && /^[a-fA-F0-9]{40}$/.test(item.retainedFrom.sourceCommit) && typeof item.retainedFrom.textBatch === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(item.retainedFrom.textBatch)), `${label} retainedFrom invalid`);
   // Schema 1.3.0 adds text errata (kind "text"): wording/mechanic corrections that need no valueRefs.
-  const textErratum = x => features.entities && x.kind === 'text' && keysOnly(x, ['kind','locale','official','corrected','valueRefs','sources','anchor'])
-    && x.official.length > 0 && x.corrected.length > 0 && (!Object.hasOwn(x, 'valueRefs') || Array.isArray(x.valueRefs) && x.valueRefs.every(pointer));
+  // A text erratum may be marked "unverified": a community claim whose numbers could not be derived from source.
+  const textErratum = x => features.entities && x.kind === 'text' && keysOnly(x, ['kind','locale','official','corrected','valueRefs','sources','anchor','verification'])
+    && (!Object.hasOwn(x, 'verification') || x.verification === 'unverified') && x.official.length > 0 && x.corrected.length > 0 && (!Object.hasOwn(x, 'valueRefs') || Array.isArray(x.valueRefs) && x.valueRefs.every(pointer));
   const numericErratum = x => (!Object.hasOwn(x, 'kind') || features.entities && x.kind === 'numeric') && keysOnly(x, ['kind','locale','official','corrected','valueRefs','sources','anchor'])
     && Array.isArray(x.valueRefs) && x.valueRefs.length > 0 && x.valueRefs.every(pointer);
   requireValue(Array.isArray(item.errata) && item.errata.every(x => object(x) && ['en', 'zh'].includes(x.locale)
@@ -138,7 +139,8 @@ function validateEntityItem(category, item, sourceCommit, ids) {
   const e = item.explanation, sections = ['effect', 'conditions', 'calculation', 'notes', 'extra'];
   requireValue(keysOnly(e, sections) && sections.every(key => typeof e[key] === 'string') && e.effect.length > 0, `${label} explanation invalid`);
   // Entities carry only text errata that quote their own official description.
-  requireValue(Array.isArray(item.errata) && item.errata.every(x => keysOnly(x, ['kind', 'locale', 'official', 'corrected', 'sources']) && Object.keys(x).length === 5
+  requireValue(Array.isArray(item.errata) && item.errata.every(x => keysOnly(x, ['kind', 'locale', 'official', 'corrected', 'sources', 'verification'])
+    && Object.keys(x).length === (Object.hasOwn(x, 'verification') ? 6 : 5) && (!Object.hasOwn(x, 'verification') || x.verification === 'unverified')
     && x.kind === 'text' && ['en', 'zh'].includes(x.locale) && typeof x.official === 'string' && x.official.length > 0 && typeof o?.[x.locale] === 'string' && o[x.locale].includes(x.official)
     && typeof x.corrected === 'string' && x.corrected.length > 0 && Array.isArray(x.sources) && x.sources.length > 0 && x.sources.every(f => location(f) && Object.keys(f).length === 2)), `${label} errata invalid`);
   const s = item.source;

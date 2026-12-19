@@ -132,7 +132,7 @@
   - 現況：Web 接受 Source-Data 傳入的完整 commit；自動候選僅在它是已部署 commit 的嚴格後代時發布，相同或較舊則略過；讀取或歷史無法驗證時停止。來源端通知需另行部署啟用。
   - 檢查：`test/wp5-source-handoff.test.mjs`、`test/wp5-workflow.test.mjs` 與 `npm run verify:deploy-config`
 - **C6-4** 部署前應以擴充功能讀取程式讀取建置結果，讀不通即不部署。
-  - 現況：建置及既有檢查後、Cloudflare 部署前，固定擴充功能提交 `d224d605310ad5518df9262e1e951b88800fe1c3` 的正式 reader，檢查預設及其他版本的索引、術語、規則及每個非空域最多一個明細；核對 manifest 的 Source-Data commit。部署時另以 `--snapshot` 跑完整快照下載，經 `/source-data/` 傳輸 manifest 讀取原始鏡像分片。失敗即停止部署；手動回滾也須通過此檢查。
+  - 現況：建置及既有檢查後、Cloudflare 部署前，固定擴充功能提交 `6458fdf08c2a50386b1e1a76ccd833f2da62989d` 的正式 reader，檢查預設及其他版本的索引、術語、規則及每個非空域最多一個明細；核對 manifest 的 Source-Data commit。部署時另以 `--snapshot` 跑完整快照下載，經 `/source-data/` 傳輸 manifest 讀取原始鏡像分片。失敗即停止部署；手動回滾也須通過此檢查。
   - 檢查：`test/wp5-extension-compat.test.mjs`、`test/wp5-workflow.test.mjs`、`npm run verify:deploy-config`；整包重組 0。
 
 ## 整包路徑 `/source-data/` 的退場條件

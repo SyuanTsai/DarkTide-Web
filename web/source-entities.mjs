@@ -27,6 +27,13 @@ function node(tag, value = null, className = '') {
   if (className) result.className = className;
   return result;
 }
+// An unverified text erratum is a community claim whose numbers could not be derived from source, so it carries a visible badge.
+export const ERRATUM_UNVERIFIED_TEXT = '未經原始碼驗證';
+export function sourceErratumNode(row, className = '') {
+  const result = node('p', row.corrected, className);
+  if (row.kind === 'text' && row.verification === 'unverified') result.append(node('span', ERRATUM_UNVERIFIED_TEXT, 'source-erratum-badge'));
+  return result;
+}
 function link(href, label, className = '') {
   const result = node('a', label, className);
   result.href = href;
@@ -172,9 +179,9 @@ function renderDetail(main, index, category, item, href) {
   if (item.errata.length) {
     const errata = node('section', null, 'source-entity-section source-errata');
     errata.append(node('h2', '勘誤'));
-    for (const row of item.errata.filter(row => row.locale === 'zh')) errata.append(node('p', row.corrected, 'source-erratum-text'));
+    for (const row of item.errata.filter(row => row.locale === 'zh')) errata.append(sourceErratumNode(row, 'source-erratum-text'));
     const english = item.errata.filter(row => row.locale === 'en');
-    if (english.length) { const details = node('details'); details.append(node('summary', '英文勘誤')); for (const row of english) details.append(node('p', row.corrected)); errata.append(details); }
+    if (english.length) { const details = node('details'); details.append(node('summary', '英文勘誤')); for (const row of english) details.append(sourceErratumNode(row)); errata.append(details); }
     article.append(errata);
   }
   const fields = Object.entries(item.values.fields);

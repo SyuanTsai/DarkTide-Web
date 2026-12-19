@@ -19,7 +19,7 @@ test('UnitT10_正式部署可由API或手動workflow_dispatch指定commit並執�
   assert.equal(ci.jobs['static-package']['runs-on'],'ubuntu-latest');assert.equal(ci.jobs['static-package'].steps.filter(s=>s.run?.includes('cloudflare-deploy')).length,0);
   for (const job of [workflow.jobs.deploy, ci.jobs['static-package']]) {
     const reader=job.steps.find(s=>s.with?.repository==='SyuanTsai/Darktide-GamesLantern-Assisted-Translation');
-    assert.equal(reader.with.ref,'d224d605310ad5518df9262e1e951b88800fe1c3');
+    assert.equal(reader.with.ref,'6458fdf08c2a50386b1e1a76ccd833f2da62989d');
     assert.equal(reader.with.path,'.extension-reader');assert.equal(reader.with['persist-credentials'],false);
     const testStep=job.steps.find(s=>s.run==='npm test');assert.equal(testStep.env.SYP807_EXTENSION_DIR,'.extension-reader');
     assert.ok(job.steps.indexOf(reader)<job.steps.indexOf(testStep));

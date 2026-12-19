@@ -6,6 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSourceData } from '../src/build/source-data.mjs';
 import { sourceItemPresentation } from '../web/shared-view.mjs';
+import { ERRATUM_UNVERIFIED_TEXT, sourceErratumNode } from '../web/source-entities.mjs';
+import { Element } from './wp8c-helper.mjs';
 
 const fixture = fileURLToPath(new URL('./fixtures/source-data-1.3/', import.meta.url));
 const textErratum = (patch = {}) => ({ kind: 'text', locale: 'zh', official: 'x', corrected: '只有近戰擊殺會觸發。', sources: [{ path: 'scripts/example.lua', line: 1 }], ...patch });
@@ -44,4 +46,26 @@ test('SYP945 TE5 presentation keeps the erratum kind', () => {
   const item = { id: 'darktide:skill:x:y', name: { zh: '名', en: 'N', origin: 'official' }, official: { zh: '效果', en: null },
     explanation: { effect: '效果', conditions: '', calculation: '', notes: '', extra: '' }, errata: [textErratum()], values: {} };
   assert.equal(sourceItemPresentation(item, '1.3.0').errata[0].kind, 'text');
+});
+// Scenario: a 1.3.0 text erratum is a community claim not verified against source. Purpose: the loader accepts verification "unverified" on text errata only.
+test('SYP945 TE6 unverified is accepted only on text errata', async () => {
+  const data = await load('0.0.1', item => { item.errata.push(textErratum({ verification: 'unverified' })); });
+  assert.equal(data.dataByVersion['0.0.1'].skills.items[0].errata.at(-1).verification, 'unverified');
+  await assert.rejects(load('0.0.1', item => { item.errata.push(textErratum({ verification: 'verified' })); }), /errata invalid/);
+  await assert.rejects(load('0.0.1', item => { item.errata.push(textErratum({ verification: null })); }), /errata invalid/);
+  await assert.rejects(load('0.0.1', item => { const { kind, ...numeric } = textErratum({ valueRefs: ['/params/x'], verification: 'unverified' }); item.errata.push(numeric); }), /errata invalid/);
+  await assert.rejects(load('0.0.1', item => { item.errata.push(textErratum({ kind: 'numeric', valueRefs: ['/params/x'], verification: 'unverified' })); }), /errata invalid/);
+  await assert.rejects(load('0.0.0', item => { const { kind, ...numeric } = textErratum({ valueRefs: ['/params/x'], verification: 'unverified' }); item.errata.push(numeric); }), /errata invalid/);
+});
+// Scenario: text errata are rendered with and without verification. Purpose: only unverified errata show the 未經原始碼驗證 badge after the correction.
+test('SYP945 TE7 unverified text errata render a badge', () => {
+  const old = globalThis.document;
+  globalThis.document = { createElement: tag => new Element(tag) };
+  try {
+    const marked = sourceErratumNode(textErratum({ verification: 'unverified' }), 'source-erratum-text');
+    assert.equal(marked.className, 'source-erratum-text');
+    assert.equal(marked.textContent, `只有近戰擊殺會觸發。${ERRATUM_UNVERIFIED_TEXT}`);
+    assert.deepEqual(marked.childNodes.map(x => [x.className, x.textContent]), [['source-erratum-badge', '未經原始碼驗證']]);
+    assert.deepEqual(sourceErratumNode(textErratum(), 'source-erratum-text').childNodes, []);
+  } finally { globalThis.document = old; }
 });
