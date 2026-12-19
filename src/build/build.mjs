@@ -61,7 +61,7 @@ export async function buildSourceSite({ root, sourceData, sourceDataCommit, site
   const manifest={schema_version:1,package_kind:packageKind,build_id:buildId,data_revision:version.data_revision,files:[...files].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([name,bytes])=>({path:name,size_bytes:bytes.length,sha256:sha256(bytes)}))};
   for(const [name,bytes] of artifactManifestFiles(manifest))files.set(name,bytes);
   // Build-time guard: fail before staging when any emitted file is too large.
-  assertEmittedFileSizes(files,{rawMirrorMaxBytes:transportOptions?.maxBytes});
+  assertEmittedFileSizes(files);
   const stage=await mkdtemp(path.join(root,'.static-build-staging-'));let installed=false;
   try {
     for(const [name,bytes] of files){safeRelativePath(name);const target=path.join(stage,name);await mkdir(path.dirname(target),{recursive:true});await writeFile(target,bytes);}

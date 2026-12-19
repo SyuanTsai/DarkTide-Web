@@ -1,6 +1,11 @@
 import { sha256 } from '../static/common.mjs';
-export const SHARD_THRESHOLD = 20 * 1024 * 1024;
-export const MAX_OUTPUT_FILE_BYTES = 25 * 1024 * 1024;
+import { MAX_EMITTED_FILE_BYTES } from '../../web/byte-parts.mjs';
+// The raw /source-data/ mirror uses the same 512 KiB per-file limit as every other emitted file:
+// a category up to 512 KiB is its original JSON as the single part; anything larger is published
+// only as 512 KiB raw-byte shards and its original JSON returns 404. The extension reader derives
+// the shard size and count from each transport manifest.
+export const SHARD_THRESHOLD = MAX_EMITTED_FILE_BYTES;
+export const MAX_OUTPUT_FILE_BYTES = MAX_EMITTED_FILE_BYTES;
 // Aligned with the Extension loader limits.
 export const MAX_SOURCE_CATEGORY_BYTES = 32 * 1024 * 1024;
 export const MAX_SOURCE_VERSION_BYTES = 64 * 1024 * 1024;

@@ -126,9 +126,18 @@ test('InterT40_split_domain_is_reassembled_by_the_client_and_verifier', async t 
 });
 
 // Scenario: Verify the emitted fixture package directory end to end.
-// Purpose: The emitted package stays within the per-file limit outside the raw mirror and verifies cleanly.
+// Purpose: Every emitted file, the raw /source-data/ mirror included, stays within the per-file limit and verifies cleanly.
 test('InterT50_fixture_package_respects_the_emitted_file_limit', async t => {
   const { temp, files } = await buildFixture(t);
   await verifyStaticPackage(path.join(temp, 'dist'));
-  for (const [name, bytes] of files) if (!name.startsWith('source-data/')) assert.ok(bytes.length <= MAX_EMITTED_FILE_BYTES, name);
+  for (const [name, bytes] of files) assert.ok(bytes.length <= MAX_EMITTED_FILE_BYTES, name);
+});
+
+// Scenario: The size guard sees raw /source-data/ mirror names above the limit.
+// Purpose: The raw mirror has no exemption any more.
+test('UnitT31_size_guard_has_no_raw_mirror_exemption', () => {
+  for (const name of ['source-data/9.9.1/skills.json', 'source-data/9.9.1/weapons.part-0001.bin', 'source-data/9.9.1/terms.manifest.json']) {
+    assert.throws(() => assertEmittedFileSizes([[name, Buffer.alloc(PART_BYTES + 1)]]), /per-file size limit/, name);
+    assert.doesNotThrow(() => assertEmittedFileSizes([[name, Buffer.alloc(PART_BYTES)]]), name);
+  }
 });

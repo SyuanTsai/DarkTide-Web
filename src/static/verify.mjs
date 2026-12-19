@@ -402,7 +402,7 @@ function validateInitialGamesLanternCredit(index, catalog, dataFiles) {
 export async function verifyStaticPackage(directory, { transportOptions } = {}) {
   const root = path.resolve(directory);
   const { files, directories } = await collectDirectory(root);
-  assertEmittedFileSizes(files, { rawMirrorMaxBytes: transportOptions?.maxBytes });
+  assertEmittedFileSizes(files);
   const { manifest, names: manifestNames } = readArtifactManifest(files);
   validateManifest(manifest, files, manifestNames);
   validateDirectorySet(files, directories);
