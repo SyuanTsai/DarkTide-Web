@@ -59,7 +59,7 @@
 | `domains/weapons-index.json` | `schemaVersion`、`gameVersion`、`category`、`families`、`items`；item：`id`、`name`、`family`、`mark`、`seriesId`、`path` | `src/build/site-data.mjs:94`、`src/build/site-data.mjs:184` |
 | `domains/blessings-index.json` | `gameVersion`、`category`、`items`；item：`id`、`name`、有 family 時的 `family` 與 `mark`、`path` | `src/build/site-data.mjs:191`、`src/build/site-data.mjs:193` |
 | `domains/entities-index.json` | `schemaVersion`、`gameVersion`、`category`、`dataSchemaVersion`、`categories`（`category`、`kind`、`count`）、`items`；item：`category`、`id`、`key`、`name`、`effect`、`path` | `src/build/site-data.mjs` |
-| manifest `files[]` | `kind`、`path`、`sizeBytes`、`sha256`、`dependencies` | `src/build/site-data.mjs:136` |
+| manifest `files[]` | `kind`、`path`、`sizeBytes`、`sha256`、`dependencies`；文件超過 524,288 bytes 時另有 `partBytes`（見 C4-6） | `src/build/site-data.mjs` |
 
 - **C3-1** 索引包含定位單檔所需的英文名稱與 `path`。技能索引的 `sourceNameKey` 取自 `source.text.keys.name`，逐字保留來源字串，缺值或 `null` 發布為 `null`。重複鍵保留各筆及其 `path`。此欄位用於技能來源名稱引用。英文描述模板與參數資料由單檔提供。
   - 現況：技能索引在 Web 建置時計算 `sourceNameKey` 並逐筆對照明細。既有顯示欄位見上表（`src/build/site-data.mjs:43`、`src/build/site-data.mjs:66`）。
@@ -88,6 +88,13 @@
 - **C4-5** 每個網站 manifest 上限 `MAX_SOURCE_MANIFEST_BYTES` 為 524,288 bytes。
   - 現況：符合；`web/source-client.mjs:3`、`web/source-client.mjs:43`、`src/build/site-data.mjs:199`、`src/operations/monitor.mjs:113`。
   - 檢查：`test/syp741-skill-shards.test.mjs` `UnitT58_monitor_rejects_oversized_source_manifests`（僅涵蓋 monitor 拒絕 528,885 bytes；精確常數、邊界及建置／用戶端拒絕未由測試斷言）
+- **C4-6** 建置產出的每個檔案不得超過 `MAX_EMITTED_FILE_BYTES`（524,288 bytes，512 KiB），超過即建置失敗並列出所有超限檔；唯一例外為整包原始鏡像 `/source-data/<version>/<category>.json` 與 `.part-NNNN.bin`（仍依 C7-5 的 20 MiB 分片與 25 MiB 上限，因擴充功能 loader 固定 20 MiB 分片）。超過一個 part 的文件只改變傳輸方式，邏輯文件、`path`、`sizeBytes`、`sha256` 與內容不變：
+  - `/data/` domain：manifest row 加 `partBytes`，邏輯檔不發布，改發布 `<path 去掉 .json>.part-NNNN.bin`（`application/octet-stream`），每片 `partBytes`、最後一片為餘數；讀取端依 `sizeBytes`／`partBytes` 推導片數，全部取回後串接，再以 row 的 `sizeBytes` 與 `sha256` 驗證後解析。未超過者不得有 `partBytes`。
+  - 歷史玩家索引：`history/1.13.1/player-index.json` 以同規則發布為 `player-index.part-NNNN.bin`；固定 manifest 位元組不變，讀取端串接後以固定 manifest 的位元組數與 SHA-256 驗證。
+  - `artifact-manifest.json`：超過時改為 schema 2 索引（`size_bytes`、`sha256`、`part_bytes`），schema 1 原文發布為 `artifact-manifest.part-NNNN.bin`；檔案清單不列出自身各片。
+  - 現況：符合；`web/byte-parts.mjs`、`src/static/size-guard.mjs`、`src/static/artifact-manifest.mjs`、`src/build/site-data.mjs`、`web/source-client.mjs`、`web/history-page.mjs`、`scripts/content/contract-w14-history.mjs`。
+  - 檢查：`test/syp945-byte-parts.test.mjs`；`test/wp5-build.test.mjs` `InterT30_output_limit_preserves_previous_dist`、`InterT40_output_limit_covers_every_directory_and_manifest`
+  - 擴充功能影響：現行擴充功能 reader 直接以 row `path` 讀取 `skills-index`、`weapons-index`、技能、祝福與 `weapon-family` 檔，尚未支援 `partBytes`；這些檔案在正式資料超過 512 KiB 時，擴充功能須先支援分片重組才可讀取。
 
 ## 版本指標與不可變路徑
 
