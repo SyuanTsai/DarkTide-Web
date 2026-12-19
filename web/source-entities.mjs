@@ -1,5 +1,7 @@
 // Schema 1.3.0 single-entity categories ("遊戲機制"), rendered from the
 // version-verified entities index and one detail shard per item.
+import { entityBreedNames, entityEnumLabel, entityFieldLabel } from './source-entity-labels.mjs';
+
 export const ENTITY_ROUTE = 'mechanics';
 export const ENTITY_GROUPS = Object.freeze([
   { label: '裝備與道具', categories: ['perks', 'stimms'] },
@@ -54,9 +56,35 @@ export function entityValueText(field) {
   }
   const scalar = value => value === null ? ENTITY_UNRESOLVED_TEXT : typeof value === 'boolean' ? (value ? '是' : '否') : String(value);
   const text = Array.isArray(field.value) ? field.value.map(scalar).join('、') : scalar(field.value);
-  if (!field.unit) return text;
-  const unit = ENTITY_UNIT_LABELS[field.unit] ?? field.unit;
-  return field.unit === 'percent' ? `${text} ${unit}` : `${text}（${unit}）`;
+  return withUnit(text, field.unit);
+}
+function withUnit(text, unit) {
+  if (!unit) return text;
+  const label = ENTITY_UNIT_LABELS[unit] ?? unit;
+  return unit === 'percent' ? `${text} ${label}` : `${text}（${label}）`;
+}
+// Field name cell: the glossary label when one exists, with the raw key kept as secondary text.
+function entityFieldNode(key) {
+  const th = node('th', null);
+  th.setAttribute('scope', 'row');
+  const label = entityFieldLabel(key);
+  if (label) th.append(node('span', label, 'source-entity-label'));
+  th.append(node('code', key, label ? 'source-entity-raw' : ''));
+  return th;
+}
+// Value cell: string values with a project term show the label followed by the raw value.
+function entityValueNode(key, field, breedNames) {
+  const values = Array.isArray(field.value) ? field.value : [field.value];
+  const labels = field.value === null ? [] : values.map(value => entityEnumLabel(key, value, breedNames));
+  if (!labels.some(Boolean)) return node('td', entityValueText(field));
+  const td = node('td', null);
+  values.forEach((value, i) => {
+    if (i) td.append(node('span', '、'));
+    if (labels[i]) td.append(node('span', labels[i], 'source-entity-label'), node('code', value, 'source-entity-raw'));
+    else td.append(node('span', entityValueText({ value })));
+  });
+  if (field.unit) td.append(node('span', withUnit('', field.unit)));
+  return td;
 }
 export function entitySearchText(item) {
   return [item.name.zh, item.name.en, item.key, item.effect].filter(Boolean).join(' ').toLocaleLowerCase('zh-Hant-TW');
@@ -198,11 +226,12 @@ function renderDetail(main, index, category, item, href) {
     for (const title of ['欄位', '數值']) { const th = node('th', title); th.setAttribute('scope', 'col'); headRow.append(th); }
     head.append(headRow); table.append(head);
     const body = node('tbody');
+    const breedNames = entityBreedNames(index);
     for (const [key, field] of fields) {
       const row = node('tr');
       row.dataset.field = key;
-      const th = node('th', null); th.setAttribute('scope', 'row'); th.append(node('code', key));
-      const td = node('td', entityValueText(field));
+      const th = entityFieldNode(key);
+      const td = entityValueNode(key, field, breedNames);
       if (field.value === null) { td.dataset.unknown = field.unknown; td.className = 'source-entity-unknown'; }
       row.append(th, td); body.append(row);
     }
@@ -253,5 +282,5 @@ export function renderSourceEntities({ main, result, url, domain, setMetadata, r
   const item = shard?.category === category ? shard.items[0] : null;
   if (!indexItem || !item) return renderNotFound(main, url);
   renderDetail(main, index, category, item, href);
-  setMetadata(entityDisplayName(item), item.explanation.effect, url);
+  setMetadata(entityDisplayName(item), indexItem.effect, url);
 }

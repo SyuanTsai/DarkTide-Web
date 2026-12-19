@@ -18,8 +18,13 @@ export const MAX_DOMAIN_BYTES = 16 * 1024 * 1024;
 export const SOURCE_DOCUMENT_REWRITES = '/terms/* / 200\n/mechanics/* / 200\n';
 export const ENTITIES_INDEX_PATH = 'domains/entities-index.json';
 export const MAX_ENTITY_DOCUMENT_BYTES = 512 * 1024;
+// effect is the list summary: the game's own Chinese description when the item has one,
+// otherwise the explanation's effect section.
+export function entitySummary(item) {
+  return item.official?.zh ?? item.explanation.effect;
+}
 export function projectEntityIndexItem(category, item, path) {
-  return { category, id: item.id, key: item.key, name: item.name, effect: item.explanation.effect, path };
+  return { category, id: item.id, key: item.key, name: item.name, effect: entitySummary(item), path };
 }
 export function validateEntityShardMapping(rows, readDomain) {
   const indexRow = rows.find(row => row.kind === 'entities-index');

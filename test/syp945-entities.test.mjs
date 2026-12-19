@@ -4,7 +4,7 @@ import { cp, mkdtemp, readFile, readdir, rm, stat, unlink, writeFile } from 'nod
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ENTITY_CATEGORIES, loadSourceData } from '../src/build/source-data.mjs';
-import { buildSiteData, ENTITIES_INDEX_PATH, MAX_ENTITY_DOCUMENT_BYTES, validateEntityShardMapping } from '../src/build/site-data.mjs';
+import { buildSiteData, entitySummary, ENTITIES_INDEX_PATH, MAX_ENTITY_DOCUMENT_BYTES, validateEntityShardMapping } from '../src/build/site-data.mjs';
 import { buildSourceSite } from '../src/build/build.mjs';
 import { createSourceClient } from '../web/source-client.mjs';
 import { renderSharedPage } from '../web/shared-render.mjs';
@@ -119,7 +119,7 @@ test('UnitT30_site_data_publishes_entity_index_and_one_shard_per_item', async ()
     const original = source.dataByVersion['0.0.1'].entities[item.category];
     assert.deepEqual(shard.items, [original.items.find(row => row.id === item.id)]);
     assert.deepEqual({ ...shard, items: undefined }, { ...original, items: undefined });
-    assert.equal(item.effect, shard.items[0].explanation.effect);
+    assert.equal(item.effect, shard.items[0].official?.zh ?? shard.items[0].explanation.effect);
     assert.match(item.path, new RegExp(`^domains/entities/${item.category}/[A-Za-z0-9._-]+-[a-f0-9]{16}\\.json$`));
   }
   assert.doesNotThrow(() => validateEntityShardMapping(manifest.files, read));
@@ -227,6 +227,47 @@ test('UnitT60_render_detail_values_unknowns_and_sources', async () => {
     assert.equal(entityValueText({ value: null, unknown: reason }), `${ENTITY_UNRESOLVED_TEXT}（${label}・${reason}）`);
   }
   assert.equal(entityValueText({ value: [null, 30], unit: 'meters' }), `${ENTITY_UNRESOLVED_TEXT}、30（公尺）`);
+});
+
+// Scenario: Items with and without the game's own Chinese description are summarised for the list.
+// Purpose: Use official.zh as the list summary when present, otherwise the explanation effect; never English.
+test('UnitT55_list_summary_prefers_official_chinese_description', () => {
+  const explanation = { effect: '說明效果。', conditions: '', calculation: '', notes: '', extra: '' };
+  assert.equal(entitySummary({ explanation, official: { en: 'Hunting Grounds.', zh: '狩獵場。' } }), '狩獵場。');
+  assert.equal(entitySummary({ explanation, official: { en: 'Hunting Grounds.', zh: null } }), '說明效果。');
+  assert.equal(entitySummary({ explanation }), '說明效果。');
+});
+
+// Scenario: Open an enemy detail whose values use raw field names, armor and tag enums and breed keys.
+// Purpose: Show glossary or official Chinese labels where the project has them and keep every raw key visible.
+test('UnitT62_render_detail_labels_fields_and_enums_with_raw_keys', async () => {
+  const { index, read } = await builtDomains();
+  const enemyId = 'darktide:enemy:example_hound';
+  const shard = structuredClone(read(index.items.find(item => item.id === enemyId).path));
+  shard.items[0].values.fields = {
+    health: { value: 700, unit: 'points' },
+    armor_type: { value: 'super_armor' },
+    head_armor_override: { value: ['disgustingly_resilient', 'player'] },
+    toughness_armor_type: { value: 'void_shield' },
+    tags: { value: ['elite', 'witch'] },
+    required_breeds: { value: ['example_hound', 'unknown_breed'] },
+    melee_lower_left_arm_damage_multiplier: { value: 0.7, unit: 'multiplier' },
+  };
+  const page = render(`/mechanics/enemies/?id=${encodeURIComponent(enemyId)}`, [{ kind: 'entities-index', document: index }, { kind: 'entity', document: shard }]);
+  const rows = find(page, x => x.tagName === 'tr' && x.dataset.field);
+  const row = field => rows.find(r => r.dataset.field === field);
+  const text = (field, column) => row(field).childNodes[column].textContent;
+  assert.equal(text('health', 0), '生命值health');
+  assert.equal(text('health', 1), '700（點）');
+  assert.equal(text('armor_type', 1), '甲殼護甲super_armor');
+  assert.equal(text('head_armor_override', 1), '被感染disgustingly_resilient、player');
+  assert.equal(text('toughness_armor_type', 1), 'void_shield');
+  assert.equal(text('tags', 1), '精英elite、witch');
+  assert.equal(text('required_breeds', 1), '裝甲瘟疫獵犬example_hound、unknown_breed');
+  assert.equal(text('melee_lower_left_arm_damage_multiplier', 0), 'melee_lower_left_arm_damage_multiplier');
+  assert.equal(text('melee_lower_left_arm_damage_multiplier', 1), '0.7（倍率）');
+  const raw = byClass(page, 'source-entity-raw').map(x => x.textContent);
+  assert.deepEqual(raw, ['health', 'super_armor', 'disgustingly_resilient', 'elite', 'example_hound']);
 });
 
 // Scenario: Open an entity detail whose zh and en text errata are marked unverified.

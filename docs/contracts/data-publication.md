@@ -58,7 +58,7 @@
 | `domains/skills-index.json` | `gameVersion`、`category`、`schemaVersion`、`items`、可選 `nameReferences`；item：`id`、可選 `key`、`name`、`sourceNameKey`、`official`、`explanation`、`values`、`path` | `src/build/site-data.mjs:43`、`src/build/site-data.mjs:150` |
 | `domains/weapons-index.json` | `schemaVersion`、`gameVersion`、`category`、`families`、`items`；item：`id`、`name`、`family`、`mark`、`seriesId`、`path` | `src/build/site-data.mjs:94`、`src/build/site-data.mjs:184` |
 | `domains/blessings-index.json` | `gameVersion`、`category`、`items`；item：`id`、`name`、有 family 時的 `family` 與 `mark`、`path` | `src/build/site-data.mjs:191`、`src/build/site-data.mjs:193` |
-| `domains/entities-index.json` | `schemaVersion`、`gameVersion`、`category`、`dataSchemaVersion`、`categories`（`category`、`kind`、`count`）、`items`；item：`category`、`id`、`key`、`name`、`effect`、`path` | `src/build/site-data.mjs` |
+| `domains/entities-index.json` | `schemaVersion`、`gameVersion`、`category`、`dataSchemaVersion`、`categories`（`category`、`kind`、`count`）、`items`；item：`category`、`id`、`key`、`name`、`effect`（清單摘要：有官方繁中說明 `official.zh` 時使用之，否則為 `explanation.effect`）、`path` | `src/build/site-data.mjs` |
 | manifest `files[]` | `kind`、`path`、`sizeBytes`、`sha256`、`dependencies`；文件超過 524,288 bytes 時另有 `partBytes`（見 C4-6） | `src/build/site-data.mjs` |
 
 - **C3-1** 索引包含定位單檔所需的英文名稱與 `path`。技能索引的 `sourceNameKey` 取自 `source.text.keys.name`，逐字保留來源字串，缺值或 `null` 發布為 `null`。重複鍵保留各筆及其 `path`。此欄位用於技能來源名稱引用。英文描述模板與參數資料由單檔提供。

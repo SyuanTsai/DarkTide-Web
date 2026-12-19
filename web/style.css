@@ -531,6 +531,9 @@ p { margin: .45rem 0 1rem; }
 .source-entity-table th, .source-entity-table td { white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
 .source-entity-table tbody th { font-weight: 400; color: var(--muted); }
 .source-entity-table td.source-entity-unknown { color: var(--warning-text); }
+.source-entity-table tbody th .source-entity-label { display: block; color: var(--text); }
+.source-entity-table .source-entity-raw { color: var(--muted); font-size: .85em; }
+.source-entity-table td .source-entity-raw { margin-left: .35em; }
 .source-entity-sources code { overflow-wrap: anywhere; word-break: break-word; }
 /* Source game-change rows carry long dotted field paths (e.g. 1.13.4 -> 1.14.3); wrap them inside the page width. */
 #main > article:not([class]) { min-width: 0; overflow-wrap: anywhere; }
