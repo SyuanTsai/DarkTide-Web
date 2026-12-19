@@ -2504,7 +2504,12 @@ function renderSourceItem(parent, item, schemaVersion, context, skillIcons, name
   }
   if (p.errata.length) {
     const errata = node('section', null, 'source-errata'); errata.append(node('h3', '勘誤'));
-    for (const row of p.errata) errata.append(node('p', `${row.official} → ${row.corrected}`));
+    for (const row of p.errata.filter(row => row.kind !== 'text')) errata.append(node('p', `${row.official} → ${row.corrected}`));
+    // Text errata correct wording or mechanics; show the correction itself, Chinese first, English folded.
+    const text = p.errata.filter(row => row.kind === 'text');
+    for (const row of text.filter(row => row.locale === 'zh')) errata.append(node('p', row.corrected, 'source-erratum-text'));
+    const english = text.filter(row => row.locale === 'en');
+    if (english.length) { const details = node('details'); details.append(node('summary', '英文勘誤')); for (const row of english) details.append(node('p', row.corrected)); errata.append(details); }
     article.append(errata);
   }
   if (!p.modern) for (const section of p.sections) { const block = node('section'); block.dataset.section = section.key; block.append(node('h3', section.label), node('p', section.text)); article.append(block); }
