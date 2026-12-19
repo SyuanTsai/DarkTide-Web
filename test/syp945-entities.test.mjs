@@ -65,7 +65,10 @@ test('UnitT20_schema130_rejects_missing_mixed_or_invalid_entity_files', async ()
       [file => { file.items[0].values.fields.tier_count = { value: null, unknown: 'NOT_VERIFIED' }; }, /values\.fields\.tier_count invalid/],
       [file => { file.items[0].values.fields.tier_count.unit = 'furlongs'; }, /values\.fields\.tier_count invalid/],
       [file => { file.items[0].explanation.effect = ''; }, /explanation invalid/],
-      [file => { file.items[0].errata = [{}]; }, /errata must be empty/],
+      [file => { file.items[0].errata = [{}]; }, /errata invalid/],
+      // Text errata need the entity's own official text to quote.
+      [file => { file.items[0].errata = [{ kind: 'text', locale: 'en', official: 'a', corrected: 'b', sources: [{ path: 'scripts/x.lua', line: 1 }] }]; }, /errata invalid/],
+      [file => { file.items[0].official = { en: null, zh: null }; }, /official invalid/],
       [file => { file.items[0].id = 'darktide:stimm:example_block_cost'; }, /invalid id/],
       [file => { file.items.reverse(); }, /sorted by id/],
       [file => { file.items[0].source.commit = 'f'.repeat(40); }, /source invalid/],
@@ -74,6 +77,12 @@ test('UnitT20_schema130_rejects_missing_mixed_or_invalid_entity_files', async ()
       const copy = structuredClone(original); mutate(copy); await writeJson(root, perks, copy);
       await assert.rejects(load(), pattern);
     }
+    // A text erratum quoting the entity's official description is accepted.
+    const withErrata = structuredClone(original);
+    withErrata.items[0].official = { en: 'Extra barrels.', zh: '額外爆桶。' };
+    withErrata.items[0].errata = [{ kind: 'text', locale: 'zh', official: '額外爆桶。', corrected: '覆寫取消空桶。', sources: [{ path: 'scripts/x.lua', line: 1 }] }];
+    await writeJson(root, perks, withErrata);
+    assert.deepEqual((await load()).dataByVersion['0.0.1'].entities.perks.items[0].errata, withErrata.items[0].errata);
     await writeJson(root, perks, original);
     assert.ok((await load()).dataByVersion['0.0.1'].entities);
   } finally { await rm(root, { recursive: true, force: true }); }

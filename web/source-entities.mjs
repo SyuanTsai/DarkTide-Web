@@ -154,6 +154,13 @@ function renderDetail(main, index, category, item, href) {
   if (secondary) heading.append(node('p', secondary, 'shared-muted source-entity-name-en'));
   if (item.name.origin === 'internal') heading.append(node('p', '遊戲沒有提供正式名稱，此處顯示原始碼內部名稱。', 'shared-muted'));
   article.append(heading);
+  if (item.official) {
+    // The game's own description, Chinese first; English folded when both exist.
+    const official = node('section', null, 'source-entity-section source-entity-official');
+    official.append(node('h2', '遊戲說明'), node('p', item.official.zh ?? item.official.en));
+    if (item.official.zh && item.official.en) { const details = node('details'); details.append(node('summary', '英文原文'), node('p', item.official.en)); official.append(details); }
+    article.append(official);
+  }
   for (const [key, title] of Object.entries(ENTITY_SECTION_LABELS)) {
     const text = item.explanation[key];
     if (!text) continue;
@@ -161,6 +168,14 @@ function renderDetail(main, index, category, item, href) {
     section.dataset.section = key;
     section.append(node('h2', title), node('p', text));
     article.append(section);
+  }
+  if (item.errata.length) {
+    const errata = node('section', null, 'source-entity-section source-errata');
+    errata.append(node('h2', '勘誤'));
+    for (const row of item.errata.filter(row => row.locale === 'zh')) errata.append(node('p', row.corrected, 'source-erratum-text'));
+    const english = item.errata.filter(row => row.locale === 'en');
+    if (english.length) { const details = node('details'); details.append(node('summary', '英文勘誤')); for (const row of english) details.append(node('p', row.corrected)); errata.append(details); }
+    article.append(errata);
   }
   const fields = Object.entries(item.values.fields);
   const values = node('section', null, 'source-entity-values');

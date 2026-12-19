@@ -126,7 +126,10 @@ function validateItem(item, category, ids, features) {
 const entityScalar = v => typeof v === 'string' || typeof v === 'boolean' || typeof v === 'number' && Number.isFinite(v);
 function validateEntityItem(category, item, sourceCommit, ids) {
   const kind = ENTITY_CATEGORIES[category], label = `${category}/${item?.id}`;
-  requireValue(keysOnly(item, ['id', 'key', 'name', 'explanation', 'errata', 'source', 'values']), `${label} entity properties invalid`);
+  requireValue(keysOnly(item, ['id', 'key', 'name', 'official', 'explanation', 'errata', 'source', 'values']), `${label} entity properties invalid`);
+  const o = item.official;
+  requireValue(!Object.hasOwn(item, 'official') || keysOnly(o, ['en', 'zh']) && Object.keys(o).length === 2
+    && ['en', 'zh'].every(k => o[k] === null || typeof o[k] === 'string' && o[k].length > 0) && (o.en !== null || o.zh !== null), `${label} official invalid`);
   requireValue(typeof item.key === 'string' && /^[a-z0-9_.-]+$/.test(item.key) && item.id === `darktide:${kind}:${item.key}`, `${label} invalid id`);
   requireValue(!ids.has(item.id), `${label} duplicate id`); ids.add(item.id);
   const n = item.name;
@@ -134,7 +137,10 @@ function validateEntityItem(category, item, sourceCommit, ids) {
     && (n.zh === null || typeof n.zh === 'string' && n.zh.length > 0) && ['official', 'internal'].includes(n.origin), `${label} name invalid`);
   const e = item.explanation, sections = ['effect', 'conditions', 'calculation', 'notes', 'extra'];
   requireValue(keysOnly(e, sections) && sections.every(key => typeof e[key] === 'string') && e.effect.length > 0, `${label} explanation invalid`);
-  requireValue(Array.isArray(item.errata) && item.errata.length === 0, `${label} errata must be empty`);
+  // Entities carry only text errata that quote their own official description.
+  requireValue(Array.isArray(item.errata) && item.errata.every(x => keysOnly(x, ['kind', 'locale', 'official', 'corrected', 'sources']) && Object.keys(x).length === 5
+    && x.kind === 'text' && ['en', 'zh'].includes(x.locale) && typeof x.official === 'string' && x.official.length > 0 && typeof o?.[x.locale] === 'string' && o[x.locale].includes(x.official)
+    && typeof x.corrected === 'string' && x.corrected.length > 0 && Array.isArray(x.sources) && x.sources.length > 0 && x.sources.every(f => location(f) && Object.keys(f).length === 2)), `${label} errata invalid`);
   const s = item.source;
   requireValue(keysOnly(s, ['commit', 'files']) && s.commit === sourceCommit && Array.isArray(s.files) && s.files.length > 0
     && s.files.every(f => location(f) && Object.keys(f).length === 2 && f.path.startsWith('scripts/')), `${label} source invalid`);
