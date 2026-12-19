@@ -11,6 +11,8 @@ import {
   createW14HistoryManifest,
   createW14HistoryPlayerProjection,
   loadW14HistoryStaticFiles,
+  readW14HistoryPublicFiles,
+  w14HistoryPublicPaths,
   projectW14HistoryPlayerRows,
   verifyW14HistoryPublicFiles,
   verifyW14HistoryPackage,
@@ -138,8 +140,16 @@ test('UnitT32_legacy_history_metadata_is_rejected_as_current_content', async () 
 test('UnitT40_static-history-loader-returns-only-verified-player-files-and-rejects-extras', async () => {
   const sourceDirectory = path.join(REPO_ROOT, 'content', 'history', '1.13.1');
   const files = await loadW14HistoryStaticFiles(REPO_ROOT);
-  assert.deepEqual([...files.keys()].sort(), ['history/1.13.1/manifest.json', 'history/1.13.1/player-index.json']);
+  assert.deepEqual([...files.keys()], ['history/1.13.1/manifest.json', 'history/1.13.1/player-index.part-0001.bin', 'history/1.13.1/player-index.part-0002.bin']);
+  assert.deepEqual([...files.keys()], w14HistoryPublicPaths());
+  assert.ok([...files.values()].every(bytes => bytes.length <= 512 * 1024));
   assert.equal(files.get('history/1.13.1/manifest.json').length, (await readFile(path.join(sourceDirectory, 'manifest.json'))).length);
+  const projection = await readFile(path.join(sourceDirectory, 'player-index.json'));
+  assert.deepEqual(readW14HistoryPublicFiles(files).projectionBytes, projection);
+  const missing = new Map(files); missing.delete('history/1.13.1/player-index.part-0002.bin');
+  assert.throws(() => readW14HistoryPublicFiles(missing), /missing: history\/1\.13\.1\/player-index\.part-0002\.bin/u);
+  const tampered = new Map(files); const flipped = Buffer.from(files.get('history/1.13.1/player-index.part-0002.bin')); flipped[0] ^= 1; tampered.set('history/1.13.1/player-index.part-0002.bin', flipped);
+  assert.throws(() => readW14HistoryPublicFiles(tampered), /projection differs/u);
 
   const tempRoot = await mkdtemp(path.join(tmpdir(), 'w14-history-loader-'));
   try {

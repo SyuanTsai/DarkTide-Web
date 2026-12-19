@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { w14HistoryPublicPaths } from '../scripts/content/contract-w14-history.mjs';
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -108,12 +109,19 @@ test('InterT30_history_preview_rewrites_only_exact_document_paths_and_serves_jso
       assert.match(await page.text(), /window\.__BUILD__/);
     }
 
-    for (const [name, expected] of [['manifest.json', expectedManifest], ['player-index.json', expectedPlayerIndex]]) {
-      const response = await fetch(base + '/history/1.13.1/' + name, { headers: { accept: 'text/html' } });
+    const manifestResponse = await fetch(base + '/history/1.13.1/manifest.json', { headers: { accept: 'text/html' } });
+    assert.equal(manifestResponse.status, 200);
+    assert.match(manifestResponse.headers.get('content-type'), /application\/json/);
+    assert.deepEqual(Buffer.from(await manifestResponse.arrayBuffer()), expectedManifest);
+    const parts = [];
+    for (const name of w14HistoryPublicPaths().slice(1)) {
+      const response = await fetch(base + '/' + name, { headers: { accept: 'text/html' } });
       assert.equal(response.status, 200);
-      assert.match(response.headers.get('content-type'), /application\/json/);
-      assert.deepEqual(Buffer.from(await response.arrayBuffer()), expected);
+      assert.match(response.headers.get('content-type'), /application\/octet-stream/);
+      parts.push(Buffer.from(await response.arrayBuffer()));
     }
+    assert.deepEqual(Buffer.concat(parts), expectedPlayerIndex);
+    assert.equal((await fetch(base + '/history/1.13.1/player-index.json', { headers: { accept: 'text/html' } })).status, 404);
 
     const missingJson = await fetch(base + '/history/1.13.1/missing.json', { headers: { accept: 'text/html' } });
     assert.equal(missingJson.status, 404);

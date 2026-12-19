@@ -7,7 +7,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { readOnlineSkills } from '../scripts/generate-legacy-urls.mjs';
 import { verifySourceStaticFiles } from '../src/build/verify.mjs';
 import { buildSourceSite } from '../src/build/build.mjs';
-import { buildSiteData, boundedShardPaths } from '../src/build/site-data.mjs';
+import { buildSiteData, boundedShardPaths, readDomainBytes } from '../src/build/site-data.mjs';
+import { PART_BYTES, partLayout, splitIntoParts } from '../web/byte-parts.mjs';
 import { loadSourceData } from '../src/build/source-data.mjs';
 import { monitorOrigin } from '../src/operations/monitor.mjs';
 import { jsonBytes, sha256 } from '../src/static/common.mjs';
@@ -302,8 +303,10 @@ test('UnitT50_monitor_accepts_both_source_manifest_versions', async t => {
     const rows = material.files.filter(row => !['skills-index', 'skill'].includes(row.kind));
     rows.push({ kind: 'skills', path: 'domains/skills.json', sizeBytes: skills.length, sha256: sha256(skills), dependencies: [] });
     const old = repinManifest(files, { ...material, schemaVersion: '3.0.0', files: rows });
-    for (const row of rows) files.set('data/' + old.data_revision + '/' + row.path, row.kind === 'skills'
-      ? skills : files.get('data/' + dataRevision + '/' + row.path));
+    for (const row of rows) {
+      if (row.kind === 'skills') files.set('data/' + old.data_revision + '/' + row.path, skills);
+      else copyDomain(files, dataRevision, old.data_revision, row);
+    }
     return old;
   });
   const current = version.game_releases.find(pointer => pointer.game_version === version.game_version);
@@ -314,16 +317,27 @@ test('UnitT50_monitor_accepts_both_source_manifest_versions', async t => {
   assert.equal((await monitorOrigin('https://example.test', { fetch: publicationFetch(files).fetch, transportOptions })).status, 'healthy');
 });
 
+// Copy one domain row's emitted file or raw-byte parts to another data revision.
+const domainFileNames = row => {
+  const parts = Object.hasOwn(row, 'partBytes') ? partLayout(row.path, row.sizeBytes, row.partBytes).map(part => part.path) : [];
+  return parts.length ? parts : [row.path];
+};
+function copyDomain(files, fromRevision, toRevision, row) {
+  for (const name of domainFileNames(row)) {
+    files.set('data/' + toRevision + '/' + name, files.get('data/' + fromRevision + '/' + name));
+  }
+}
+
 function repinDomains(files, pointer, update) {
   const { dataRevision, ...material } = manifestFrom(files, pointer);
-  const domains = new Map(material.files.map(row => [row.path, files.get('data/' + dataRevision + '/' + row.path)]));
+  const domains = new Map(material.files.map(row => [row.path, readDomainBytes(files, 'data/' + dataRevision + '/', row).bytes]));
   update(material.files, domains);
-  material.files = material.files.map(row => {
+  material.files = material.files.map(({ partBytes, ...row }) => {
     const bytes = domains.get(row.path);
-    return { ...row, sizeBytes: bytes.length, sha256: sha256(bytes) };
+    return { ...row, sizeBytes: bytes.length, sha256: sha256(bytes), ...(bytes.length > PART_BYTES ? { partBytes: PART_BYTES } : {}) };
   });
   const next = repinManifest(files, material);
-  for (const [name, bytes] of domains) files.set('data/' + next.data_revision + '/' + name, bytes);
+  for (const [name, bytes] of domains) for (const [part, value] of splitIntoParts(name, bytes)) files.set('data/' + next.data_revision + '/' + part, value);
   return next;
 }
 
@@ -411,9 +425,7 @@ test('UnitT57_monitor_accepts_large_manifest_with_leading_whitespace', async t =
   files.set(pointer.manifest_path.slice(1), bytes);
   pointer.manifest_sha256 = sha256(bytes);
   assert.equal(bytes.length, 370000);
-  for (const row of material.files) {
-    files.set('data/' + pointer.data_revision + '/' + row.path, files.get('data/' + dataRevision + '/' + row.path));
-  }
+  for (const row of material.files) copyDomain(files, dataRevision, pointer.data_revision, row);
   if (version.game_version === pointer.game_version) replaceCurrentPointer(files, version, pointer);
   else files.set('version.json', jsonBytes({ ...version, game_releases: [pointer, ...version.game_releases.slice(1)] }));
   assert.equal((await monitorOrigin('https://example.test', { fetch: publicationFetch(files).fetch, transportOptions })).status, 'healthy');
@@ -437,7 +449,9 @@ test('UnitT58_monitor_rejects_oversized_source_manifests', async t => {
     const pointer = repinManifest(files, padded);
     assert.equal(files.get(pointer.manifest_path.slice(1)).length, byteLength);
     for (const row of material.files) {
-      files.set('data/' + pointer.data_revision + '/' + row.path, original.get('data/' + dataRevision + '/' + row.path));
+      for (const name of domainFileNames(row)) {
+        files.set('data/' + pointer.data_revision + '/' + name, original.get('data/' + dataRevision + '/' + name));
+      }
     }
     if (version.game_version === pointer.game_version) replaceCurrentPointer(files, version, pointer);
     else files.set('version.json', jsonBytes({ ...version, game_releases: [pointer, ...version.game_releases.slice(1)] }));
@@ -469,9 +483,12 @@ test('UnitT60_monitor_bounds_domain_requests_and_reports_in_manifest_order', asy
   if (version.game_version === pointer.game_version) replaceCurrentPointer(files, version, pointer);
   else files.set('version.json', jsonBytes(updated));
 
-  const domainPaths = updated.game_releases.flatMap(row => manifestFrom(files, row).files.map(file =>
-    '/data/' + row.data_revision + '/' + file.path));
-  const failures = domainPaths.slice(1, 3);
+  // Emitted request paths in manifest order; split documents expand to their parts.
+  const domainPaths = updated.game_releases.flatMap(row => manifestFrom(files, row).files.flatMap(file =>
+    domainFileNames(file).map(name => '/data/' + row.data_revision + '/' + name)));
+  assert.ok(domainPaths.some(name => name.endsWith('.part-0002.bin')), 'fixture covers a split document');
+  const failures = updated.game_releases.flatMap(row => manifestFrom(files, row).files.map(file =>
+    '/data/' + row.data_revision + '/' + domainFileNames(file)[0])).slice(1, 3);
   const origin = publicationFetch(files);
   let active = 0;
   let peak = 0;

@@ -1,3 +1,4 @@
+import { w14HistoryPublicPaths } from '../../scripts/content/contract-w14-history.mjs';
 import { validateTransportManifest, verifyTransport, MAX_OUTPUT_FILE_BYTES } from '../build/transport.mjs';
 import assert from 'node:assert/strict';
 import { safeRelativePath, sha256 } from '../static/common.mjs';
@@ -55,7 +56,7 @@ export async function verifyOrigin(origin,expected,{fetch:fetcher=globalThis.fet
   assert.match(body,/Games Lantern/,'missing initial attribution');
  }
  if(expected.history_files){
-  const fixedHistoryPaths=['/history/1.13.1/manifest.json','/history/1.13.1/player-index.json'];
+  const fixedHistoryPaths=w14HistoryPublicPaths().map(name=>'/'+name);
   assert.ok(Array.isArray(expected.history_files),'verified history file closure is missing');
   assert.deepEqual(expected.history_files.map(row=>row.path),fixedHistoryPaths,'verified history file closure differs from the fixed player package');
   for(const route of ['/history/1.13.1','/history/1.13.1/']){
@@ -72,7 +73,7 @@ export async function verifyOrigin(origin,expected,{fetch:fetcher=globalThis.fet
    assert.match(row.sha256,/^[a-f0-9]{64}$/,'verified history file hash is invalid');
    const response=await get(row.path,{redirect:'error'});
    assert.equal(response.status,200,'historical player file status '+row.path);
-   assert.match(response.headers.get('content-type')??'',/application\/json/i,'historical player file MIME '+row.path);
+   assert.match(response.headers.get('content-type')??'',row.path.endsWith('.bin')?/^application\/octet-stream(?:\s*;|$)/i:/application\/json/i,'historical player file MIME '+row.path);
    const bytes=Buffer.from(await response.arrayBuffer());
    assert.equal(bytes.byteLength,row.size_bytes,'historical player file size '+row.path);
    assert.equal(sha256(bytes),row.sha256,'historical player file hash '+row.path);

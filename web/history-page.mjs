@@ -1,3 +1,4 @@
+import { joinParts, partLayout } from './byte-parts.mjs';
 const HISTORY_PATH = '/history/1.13.1/';
 const MANIFEST_PATH = `${HISTORY_PATH}manifest.json`;
 const PROJECTION_PATH = `${HISTORY_PATH}player-index.json`;
@@ -31,12 +32,15 @@ async function digest(cryptoApi, bytes) {
   return toHex(await cryptoApi.subtle.digest('SHA-256', bytes));
 }
 
-async function readBoundedJson(response, expectedUrl, maxBytes, label) {
+const JSON_TYPE = /^application\/json(?:\s*;\s*charset\s*=\s*"?utf-8"?)?\s*$/iu;
+const BINARY_TYPE = /^application\/octet-stream\s*$/iu;
+
+async function readBoundedJson(response, expectedUrl, maxBytes, label, contentTypePattern = JSON_TYPE) {
   if (!response || !response.ok) fail(`${label} HTTP ${response?.status ?? 'unavailable'}`);
   if (response.redirected === true || response.url !== expectedUrl.href) fail(`${label} did not retain its same-origin final URL`);
   const contentType = response.headers?.get?.('content-type') ?? '';
-  if (!/^application\/json(?:\s*;\s*charset\s*=\s*"?utf-8"?)?\s*$/iu.test(contentType)) {
-    fail(`${label} has an invalid JSON content type`);
+  if (!contentTypePattern.test(contentType)) {
+    fail(`${label} has an invalid ${contentTypePattern === JSON_TYPE ? 'JSON' : 'binary'} content type`);
   }
   const reader = response.body?.getReader?.();
   if (!reader) fail(`${label} has no bounded response stream`);
@@ -143,8 +147,21 @@ export async function loadW14HistoryPackage({ fetchImpl = globalThis.fetch, cryp
   }
   const manifest = decodeJson(manifestBytes, 'historical manifest');
   checkManifest(manifest);
-  const projectionResponse = await fetchImpl(projectionUrl.href, init);
-  const projectionBytes = await readBoundedJson(projectionResponse, projectionUrl, MAX_PROJECTION_BYTES, 'historical player projection');
+  // The fixed projection is served as raw-byte parts when it is larger than one part.
+  const parts = partLayout(PROJECTION_PATH.slice(1), FIXED_PROJECTION_BYTES);
+  let projectionBytes;
+  if (!parts.length) {
+    const projectionResponse = await fetchImpl(projectionUrl.href, init);
+    projectionBytes = await readBoundedJson(projectionResponse, projectionUrl, MAX_PROJECTION_BYTES, 'historical player projection');
+  } else {
+    const partInit = { ...init, headers: { Accept: 'application/octet-stream' } };
+    projectionBytes = joinParts(await Promise.all(parts.map(async part => {
+      const partUrl = new URL('/' + part.path, page.origin);
+      const bytes = await readBoundedJson(await fetchImpl(partUrl.href, partInit), partUrl, part.sizeBytes, 'historical player projection part', BINARY_TYPE);
+      if (bytes.byteLength !== part.sizeBytes) fail('historical player projection part has the wrong byte length');
+      return bytes;
+    })), FIXED_PROJECTION_BYTES);
+  }
   if (projectionBytes.byteLength !== FIXED_PROJECTION_BYTES || await digest(cryptoApi, projectionBytes) !== FIXED_PROJECTION_SHA256 ||
       await digest(cryptoApi, projectionBytes) !== manifest.projection.sha256) {
     fail('historical player projection digest or byte length differs from the fixed package');

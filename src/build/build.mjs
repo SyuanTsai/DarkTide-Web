@@ -11,8 +11,10 @@ import { replaceDirectory } from '../static/build.mjs';
 import { loadW14HistoryStaticFiles } from '../../scripts/content/contract-w14-history.mjs';
 import { verifyStaticPackage } from '../static/verify.mjs';
 import { renderStaticRewrites } from '../static/routing-policy.mjs';
+import { artifactManifestFiles } from '../static/artifact-manifest.mjs';
+import { assertEmittedFileSizes } from '../static/size-guard.mjs';
 
-export async function buildSourceSite({ root, sourceData, sourceDataCommit, siteOrigin, fixture = false, maxOutputFileBytes, transportOptions }) {
+export async function buildSourceSite({ root, sourceData, sourceDataCommit, siteOrigin, fixture = false, transportOptions }) {
   root = path.resolve(root);
   if (siteOrigin) { const u=new URL(siteOrigin);if(u.protocol!=='https:' || u.origin!==siteOrigin || u.username || u.password)throw new Error('site origin must be an HTTPS origin'); }
   // Validate all inputs before creating a staging directory or replacing dist.
@@ -57,11 +59,13 @@ export async function buildSourceSite({ root, sourceData, sourceDataCommit, site
   files.set('robots.txt',Buffer.from('User-agent: *\nAllow: /\n'+(siteOrigin?`Sitemap: ${siteOrigin}/sitemap.xml\n`:'')));
   if(siteOrigin)files.set('sitemap.xml',Buffer.from('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+routes.map(route=>`<url><loc>${siteOrigin}${route}</loc></url>`).join('')+'</urlset>\n'));
   const manifest={schema_version:1,package_kind:packageKind,build_id:buildId,data_revision:version.data_revision,files:[...files].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([name,bytes])=>({path:name,size_bytes:bytes.length,sha256:sha256(bytes)}))};
-  files.set('artifact-manifest.json',jsonBytes(manifest));
+  for(const [name,bytes] of artifactManifestFiles(manifest))files.set(name,bytes);
+  // Build-time guard: fail before staging when any emitted file is too large.
+  assertEmittedFileSizes(files,{rawMirrorMaxBytes:transportOptions?.maxBytes});
   const stage=await mkdtemp(path.join(root,'.static-build-staging-'));let installed=false;
   try {
     for(const [name,bytes] of files){safeRelativePath(name);const target=path.join(stage,name);await mkdir(path.dirname(target),{recursive:true});await writeFile(target,bytes);}
-    await verifyStaticPackage(stage, { maxOutputFileBytes, transportOptions });await replaceDirectory(stage,path.join(root,'dist'));installed=true;
+    await verifyStaticPackage(stage, { transportOptions });await replaceDirectory(stage,path.join(root,'dist'));installed=true;
   } finally {if(!installed)await rm(stage,{recursive:true,force:true});}
   return {...version,file_count:files.size,outputDirectory:path.join(root,'dist')};
 }

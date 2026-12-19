@@ -154,5 +154,5 @@ test('InterT40_monitor_manifest_404_falls_back_to_legacy_single_files', async t 
     assert.ok(requests.indexOf(manifest) >= 0);
     assert.ok(requests.indexOf(legacy) > requests.indexOf(manifest));
   }
-  assert.ok(!requests.some(name => name.endsWith('.bin')));
+  assert.ok(!requests.some(name => name.startsWith('/source-data/') && name.endsWith('.bin')));
 });

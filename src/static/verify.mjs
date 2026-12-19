@@ -1,4 +1,5 @@
-import { MAX_OUTPUT_FILE_BYTES } from '../build/transport.mjs';
+import { assertEmittedFileSizes } from './size-guard.mjs';
+import { readArtifactManifest } from './artifact-manifest.mjs';
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { verifySourceStaticFiles } from '../build/verify.mjs';
 import path from 'node:path';
@@ -9,7 +10,7 @@ import { validateCacheHeaders } from './header-policy.mjs';
 import { renderStaticRewrites } from './routing-policy.mjs';
 import { verifyHashedModuleGraph } from './module-graph.mjs';
 import { validatePublicFiles } from '../published/contract.mjs';
-import { verifyW14HistoryPublicFiles, W14_HISTORY_OUTPUT_PREFIX } from '../../scripts/content/contract-w14-history.mjs';
+import { readW14HistoryPublicFiles, w14HistoryPublicPaths, W14_HISTORY_OUTPUT_PREFIX } from '../../scripts/content/contract-w14-history.mjs';
 
 const MANIFEST_FIELDS = ['schema_version', 'package_kind', 'build_id', 'data_revision', 'files'];
 const FILE_FIELDS = ['path', 'size_bytes', 'sha256'];
@@ -242,7 +243,7 @@ async function collectDirectory(root) {
   return { files, directories };
 }
 
-function validateManifest(manifest, actualFiles) {
+function validateManifest(manifest, actualFiles, storageNames) {
   assertExactKeys(manifest, MANIFEST_FIELDS, 'artifact manifest');
   if (manifest.schema_version !== 1) fail('unsupported artifact manifest schema_version');
   if (manifest.package_kind !== 'published' && manifest.package_kind !== 'fixture') fail('artifact package_kind is invalid');
@@ -256,7 +257,7 @@ function validateManifest(manifest, actualFiles) {
   for (const row of manifest.files) {
     assertExactKeys(row, FILE_FIELDS, 'artifact manifest file');
     safeRelativePath(row.path, 'manifest file path');
-    if (row.path === 'artifact-manifest.json') fail('artifact manifest may not list itself');
+    if (storageNames.includes(row.path)) fail('artifact manifest may not list itself');
     if (!Number.isSafeInteger(row.size_bytes) || row.size_bytes < 0) fail('artifact file size is invalid: ' + row.path);
     if (typeof row.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(row.sha256)) fail('artifact file SHA-256 is invalid: ' + row.path);
     if (previous !== null && compareUtf8(previous, row.path) >= 0) fail('artifact manifest files must be sorted and unique');
@@ -266,7 +267,7 @@ function validateManifest(manifest, actualFiles) {
     folded.add(foldedPath);
     listed.add(row.path);
   }
-  const actual = new Set([...actualFiles.keys()].filter(name => name !== 'artifact-manifest.json'));
+  const actual = new Set([...actualFiles.keys()].filter(name => !storageNames.includes(name)));
   if (actual.size !== listed.size || [...actual].some(name => !listed.has(name))) {
     const missing = [...listed].filter(name => !actual.has(name));
     const extra = [...actual].filter(name => !listed.has(name));
@@ -289,14 +290,12 @@ function validateDirectorySet(files, directories) {
   }
 }
 
-function validateOutputPaths(files, revision, { hasHistory = false } = {}) {
+function validateOutputPaths(files, revision, { hasHistory = false, manifestNames = [] } = {}) {
   for (const required of FIXED_REQUIRED) if (!files.has(required)) fail('static artifact is missing ' + required);
   const allowedDataRoots = new Set(['data/' + revision + '/']);
-  const historyPaths = new Set([
-    `${W14_HISTORY_OUTPUT_PREFIX}/manifest.json`, `${W14_HISTORY_OUTPUT_PREFIX}/player-index.json`,
-  ]);
+  const historyPaths = new Set(w14HistoryPublicPaths());
   for (const name of files.keys()) {
-    if (FIXED_REQUIRED.has(name) || name === 'sitemap.xml' || HASHED_ASSET.test(name)) continue;
+    if (FIXED_REQUIRED.has(name) || manifestNames.includes(name) || name === 'sitemap.xml' || HASHED_ASSET.test(name)) continue;
     if (hasHistory && historyPaths.has(name)) continue;
     const prefix = [...allowedDataRoots].find(value => name.startsWith(value));
     if (prefix) {
@@ -400,14 +399,12 @@ function validateInitialGamesLanternCredit(index, catalog, dataFiles) {
     fail('index.html declares a Games Lantern credit without using Games Lantern assets');
   }
 }
-export async function verifyStaticPackage(directory, { maxOutputFileBytes = MAX_OUTPUT_FILE_BYTES, transportOptions } = {}) {
+export async function verifyStaticPackage(directory, { transportOptions } = {}) {
   const root = path.resolve(directory);
   const { files, directories } = await collectDirectory(root);
-  for (const [name, bytes] of files) if (bytes.length > maxOutputFileBytes) fail(`${name} exceeds ${maxOutputFileBytes} bytes`);
-  const manifestBytes = files.get('artifact-manifest.json');
-  if (!manifestBytes) fail('static artifact is missing artifact-manifest.json');
-  const manifest = parseJson(manifestBytes, 'artifact-manifest.json');
-  validateManifest(manifest, files);
+  assertEmittedFileSizes(files, { rawMirrorMaxBytes: transportOptions?.maxBytes });
+  const { manifest, names: manifestNames } = readArtifactManifest(files);
+  validateManifest(manifest, files, manifestNames);
   validateDirectorySet(files, directories);
 
   const versionBytes = files.get('version.json');
@@ -423,22 +420,18 @@ export async function verifyStaticPackage(directory, { maxOutputFileBytes = MAX_
   if (typeof version.game_version !== 'string' || !version.game_version.trim()) fail('version game_version must be a nonempty string');
   if (!/^[a-f0-9]{64}$/.test(version.data_revision)) fail('version data_revision is invalid');
   const runtimeRevision = version.data_revision;
-  const historyManifestPath = `${W14_HISTORY_OUTPUT_PREFIX}/manifest.json`;
-  const historyProjectionPath = `${W14_HISTORY_OUTPUT_PREFIX}/player-index.json`;
-  const hasHistoryManifest = files.has(historyManifestPath);
-  const hasHistoryProjection = files.has(historyProjectionPath);
-  if (hasHistoryManifest !== hasHistoryProjection) fail('static artifact must contain both fixed history player files');
-  const hasHistory = hasHistoryManifest && hasHistoryProjection;
-  if ([...files.keys()].some(name => name.startsWith(W14_HISTORY_OUTPUT_PREFIX + '/') &&
-      name !== historyManifestPath && name !== historyProjectionPath)) {
+  const historyPaths = w14HistoryPublicPaths();
+  const presentHistory = historyPaths.filter(name => files.has(name));
+  if (presentHistory.length && presentHistory.length !== historyPaths.length) fail('static artifact must contain every fixed history player file');
+  const hasHistory = presentHistory.length === historyPaths.length;
+  if ([...files.keys()].some(name => name.startsWith(W14_HISTORY_OUTPUT_PREFIX + '/') && !historyPaths.includes(name))) {
     fail('static artifact contains an unsupported history output path');
   }
   if (hasHistory) {
-    try {
-      verifyW14HistoryPublicFiles({ manifestBytes: files.get(historyManifestPath), projectionBytes: files.get(historyProjectionPath) });
-    } catch (error) { fail('historical player files failed fixed verification: ' + error.message); }
+    try { readW14HistoryPublicFiles(files); }
+    catch (error) { fail('historical player files failed fixed verification: ' + error.message); }
   }
-  validateOutputPaths(files, version.data_revision, { hasHistory });
+  validateOutputPaths(files, version.data_revision, { hasHistory, manifestNames });
 
   const {
     files: officialInputFiles,
@@ -447,7 +440,7 @@ export async function verifyStaticPackage(directory, { maxOutputFileBytes = MAX_
   } = collectOfficialInputDomainFiles();
   const validatedParameterSegments = new WeakSet();
   for (const [name, bytes] of files) {
-    if (name.endsWith('.json') && name !== 'artifact-manifest.json') {
+    if (name.endsWith('.json') && !manifestNames.includes(name)) {
       const parsed = parseJson(bytes, name);
       const officialInputSources = collectOfficialInputSources(name, parsed, officialInputFiles);
       const officialPresentationObjects = collectOfficialPresentationObjects(name, parsed, officialInputFiles);
@@ -500,10 +493,7 @@ export async function verifyStaticPackage(directory, { maxOutputFileBytes = MAX_
   const buildInputs = new Map(assetFiles);
   buildInputs.set('index.html', normalized);
   for (const [name, bytes] of dataFiles) buildInputs.set('data/' + name, bytes);
-  if (hasHistory) {
-    buildInputs.set(historyManifestPath, files.get(historyManifestPath));
-    buildInputs.set(historyProjectionPath, files.get(historyProjectionPath));
-  }
+  if (hasHistory) for (const name of historyPaths) buildInputs.set(name, files.get(name));
   buildInputs.set('_redirects', files.get('_redirects'));
   buildInputs.set('_headers', files.get('_headers'));
   buildInputs.set('robots.txt', files.get('robots.txt'));
@@ -519,7 +509,7 @@ export async function verifyStaticPackage(directory, { maxOutputFileBytes = MAX_
     catalog_counts: catalog.counts,
     site_origin: siteOrigin,
     ...(hasHistory ? {
-      history_files: [historyManifestPath, historyProjectionPath].map(filePath => {
+      history_files: historyPaths.map(filePath => {
         const bytes = files.get(filePath);
         return { path: '/' + filePath, size_bytes: bytes.byteLength, sha256: sha256(bytes) };
       }),

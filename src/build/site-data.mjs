@@ -8,6 +8,7 @@ import { buildIconPresentation } from './icon-presentation.mjs';
 import { isSourceDomainPath, MAX_SOURCE_MANIFEST_BYTES } from '../../web/source-client.mjs';
 import { ENTITY_CATEGORIES } from './source-data.mjs';
 import { WEAPONS_INDEX_PATH, assertWeaponSeriesItems, weaponSeriesId, weaponSeriesIndex } from '../../web/source-weapon-series.mjs';
+import { PART_BYTES, partLayout, splitIntoParts } from '../../web/byte-parts.mjs';
 // Same per-file limit as scripts/content/contract-release.mjs (MAX_DOMAIN_BYTES).
 export const MAX_DOMAIN_BYTES = 16 * 1024 * 1024;
 // Schema 1.3.0 entity categories are published as one index for all categories
@@ -50,6 +51,21 @@ export function validateEntityShardMapping(rows, readDomain) {
     }
   }
   if (shards.size) throw new Error('Invalid entity shard: unreferenced path ' + shards.keys().next().value);
+}
+
+// Reads one manifest row from emitted files, reassembling raw-byte parts.
+// Returns the logical bytes (unverified) and every emitted file name used.
+export function readDomainBytes(files, prefix, row) {
+  const split = Object.hasOwn(row, 'partBytes');
+  if (split !== (row.sizeBytes > PART_BYTES) || (split && row.partBytes !== PART_BYTES)) throw new Error('Invalid domain part layout: ' + row.path);
+  if (!split) return { bytes: files.get(prefix + row.path), names: [prefix + row.path] };
+  const layout = partLayout(row.path, row.sizeBytes, row.partBytes);
+  const chunks = layout.map(part => {
+    const bytes = files.get(prefix + part.path);
+    if (!bytes || bytes.length !== part.sizeBytes) throw new Error('Invalid domain part: ' + prefix + part.path);
+    return bytes;
+  });
+  return { bytes: Buffer.concat(chunks), names: layout.map(part => prefix + part.path) };
 }
 
 export function validateTermRules(sidecar) {
@@ -211,7 +227,9 @@ export function buildSiteData({ source, announcements = null, frozen = {}, termR
       const bytes = jsonBytes(value);
       if (bytes.length > MAX_DOMAIN_BYTES) throw new Error(`${path} exceeds ${MAX_DOMAIN_BYTES} bytes`);
       if (domains.has(path)) throw new Error(`duplicate domain path ${path}`);
-      domains.set(path, bytes); rows.push({ kind, path, sizeBytes: bytes.length, sha256: sha256(bytes), dependencies });
+      domains.set(path, bytes);
+      // Documents above one part are served as raw-byte parts (transport only).
+      rows.push({ kind, path, sizeBytes: bytes.length, sha256: sha256(bytes), ...(bytes.length > PART_BYTES ? { partBytes: PART_BYTES } : {}), dependencies });
     };
     add('terms', 'domains/terms.json', data.terms);
     const skillPaths = boundedShardPaths('skills', data.skills.items.map(item => item.id));
@@ -298,7 +316,7 @@ export function buildSiteData({ source, announcements = null, frozen = {}, termR
     const manifestBytes = jsonBytes(manifest);
     if (manifestBytes.length > MAX_SOURCE_MANIFEST_BYTES) throw new Error('Source manifest exceeds the browser limit of ' + MAX_SOURCE_MANIFEST_BYTES + ' bytes');
     const prefix = `data/${dataRevision}/`;
-    for (const [name, bytes] of domains) files.set(prefix + name, bytes);
+    for (const [name, bytes] of domains) for (const [part, value] of splitIntoParts(name, bytes)) files.set(prefix + part, value);
     files.set(prefix + 'manifest.json', manifestBytes);
     pointers.push({ game_version: gameVersion, data_revision: dataRevision, manifest_path: `/${prefix}manifest.json`, manifest_sha256: sha256(manifestBytes) });
   }

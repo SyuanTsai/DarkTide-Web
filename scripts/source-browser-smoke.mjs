@@ -6,6 +6,7 @@ import { createStaticServer } from './serve.mjs';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadAnnouncements } from '../src/build/announcements.mjs';
+import { partLayout } from '../web/byte-parts.mjs';
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 export function assertBlessingTiers(text, tiers, fixture = false) {
   for (const { tier } of tiers) assert.ok(text.includes(`LV${tier}`), `missing LV${tier}`);
@@ -44,7 +45,7 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
     const weaponRequests = [];
     page.on('request', request => {
       const { pathname } = new URL(request.url());
-      if (/^\/data\/[^/]+\/domains\/(?:weapons\/|weapons-index\.json$|weapon-families\.json$)/.test(pathname)) {
+      if (/^\/data\/[^/]+\/domains\/(?:weapons\/|weapons-index(?:\.json|\.part-\d{4}\.bin)$|weapon-families\.json$)/.test(pathname)) {
         weaponRequests.push(pathname);
       }
     });
@@ -54,9 +55,26 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
       assert.equal(manifest.gameVersion,pointer.game_version);
       assert.equal(manifest.schemaVersion, '3.1.0');
       const prefix = '/data/' + manifest.dataRevision + '/';
-      const skillIndex = await (await page.request.get(origin + prefix + 'domains/skills-index.json')).json();
+      // Emitted request paths for one domain: the file itself, or its raw-byte parts.
+      const emitted = path => {
+        const row = manifest.files.find(file => file.path === path);
+        const parts = row && Object.hasOwn(row, 'partBytes') ? partLayout(row.path, row.sizeBytes, row.partBytes).map(part => prefix + part.path) : [];
+        return parts.length ? parts : [prefix + path];
+      };
+      const getDomain = async path => {
+        const chunks = [];
+        for (const name of emitted(path)) chunks.push(Buffer.from(await (await page.request.get(origin + name)).body()));
+        const bytes = Buffer.concat(chunks), row = manifest.files.find(file => file.path === path);
+        if (row) assert.equal(sha256(bytes), row.sha256, 'reassembled domain hash ' + path);
+        return JSON.parse(bytes);
+      };
+      const sameRequests = (actual, expected, message) => {
+        assert.deepEqual([...actual].sort(), [...expected].sort(), message);
+        assert.equal(actual[0], expected[0], message + ' (index first)');
+      };
+      const skillIndex = await getDomain('domains/skills-index.json');
       const presentationFile = manifest.files.find(row => row.kind === 'skill-presentation');
-      const presentation = presentationFile && await (await page.request.get(origin + prefix + presentationFile.path)).json();
+      const presentation = presentationFile && await getDomain(presentationFile.path);
       const params = { version: pointer.game_version };
       const skillsRoute = query => '/skills/?' + new URLSearchParams({ ...query, ...params });
       const entries = page.locator('#main .shared-entry[data-item-id]');
@@ -113,12 +131,12 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
       assert.equal(await article.count(), 1);
       assert.equal(await article.getAttribute('data-item-id'), first.id);
       assert.equal(await article.locator('dl').count(), 1);
-      assert.deepEqual(skillRequests, [prefix + first.path], 'skill detail requests exactly the selected shard');
+      assert.deepEqual(skillRequests, emitted(first.path), 'skill detail requests exactly the selected shard');
       skillRequests.length = 0;
       const absentId = 'darktide:skill:veteran:syp741_absent_smoke';
       assert.ok(!skillIndex.items.some(item => item.id === absentId), 'smoke skill ID must be absent');
       await Promise.all([
-        page.waitForRequest(origin + prefix + 'domains/skills-index.json'),
+        page.waitForRequest(origin + emitted('domains/skills-index.json')[0]),
         goto(skillsRoute({ id: absentId })),
       ]);
       assert.equal(await page.locator('#main h1').innerText(), '找不到');
@@ -127,12 +145,12 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
       await page.locator('#main a[href*="id="]').first().click();await page.locator('[data-item-id]').first().waitFor();
       const id=new URL(page.url()).searchParams.get('id');
       const blessingFile=manifest.files.find(f=>f.kind==='blessings-index');
-      const index=await(await page.request.get(origin+`/data/${manifest.dataRevision}/${blessingFile.path}`)).json();
+      const index=await getDomain(blessingFile.path);
       const shard=index.items.find(item=>item.id===id);
-      const blessing=await(await page.request.get(origin+`/data/${manifest.dataRevision}/${shard.path}`)).json();
+      const blessing=await getDomain(shard.path);
       assertBlessingTiers(await page.locator('#main').innerText(),blessing.items.find(item=>item.id===id).values.tiers,verification.package_kind==='fixture');
-      const weaponsPath = prefix + 'domains/weapons-index.json';
-      const weaponIndex = await (await page.request.get(origin + weaponsPath)).json();
+      const weaponsPaths = emitted('domains/weapons-index.json');
+      const weaponIndex = await getDomain('domains/weapons-index.json');
       const weaponRoute = query => '/weapons/?' + new URLSearchParams({ ...query, ...params });
       const weaponArticles = page.locator('#main article[data-item-id]');
       weaponRequests.length = 0;
@@ -140,7 +158,7 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
       const artFrame = page.locator('.weapon-group-family .entry-icon, .weapon-family-card .entry-icon').first();
       await artFrame.waitFor();
       assert.ok((await artFrame.boundingBox()).width >= 100, 'weapon image frame must remain legible on mobile');
-      assert.deepEqual(weaponRequests, [weaponsPath], 'weapon list requests the index and no detail or classification shard');
+      sameRequests(weaponRequests, weaponsPaths, 'weapon list requests the index and no detail or classification shard');
       const firstModelLink = await page.locator(WEAPON_FAMILY_ENTRY_SELECTOR).first().getAttribute('href');
       const model = new URL(firstModelLink, origin).searchParams.get('family');
       const modelItems = weaponIndex.items.filter(item => item.family === model);
@@ -163,26 +181,26 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
       await goto(firstModelLink);
       assert.deepEqual(await weaponArticles.evaluateAll(nodes => nodes.map(node => node.dataset.itemId)),
         modelItems.map(item => item.id), 'model page renders only its own marks');
-      assert.deepEqual(weaponRequests, [weaponsPath, prefix + firstMark.path], 'model page requests only its series shard');
+      sameRequests(weaponRequests, [...weaponsPaths, ...emitted(firstMark.path)], 'model page requests only its series shard');
 
       const selectedMark = modelItems.at(-1);
       weaponRequests.length = 0;
       await goto(weaponRoute({ family: model, mark: selectedMark.id }));
       assert.deepEqual(await weaponArticles.evaluateAll(nodes => nodes.map(node => node.dataset.itemId)),
         [selectedMark.id], 'the mark query selects the existing mark ID');
-      assert.deepEqual(weaponRequests, [weaponsPath, prefix + firstMark.path], 'mark page requests the same series shard');
+      sameRequests(weaponRequests, [...weaponsPaths, ...emitted(firstMark.path)], 'mark page requests the same series shard');
 
       weaponRequests.length = 0;
       await goto(weaponRoute({ family: model, mark: selectedMark.mark }));
       assert.deepEqual(await weaponArticles.evaluateAll(nodes => nodes.map(node => node.dataset.itemId)),
         modelItems.filter(item => item.mark === selectedMark.mark || item.id === selectedMark.mark).map(item => item.id),
         'the legacy mark value still selects the matching marks');
-      assert.deepEqual(weaponRequests, [weaponsPath, prefix + firstMark.path], 'legacy mark page requests the same series shard');
+      sameRequests(weaponRequests, [...weaponsPaths, ...emitted(firstMark.path)], 'legacy mark page requests the same series shard');
       // Schema 1.3.0 game mechanics: hub, list (index only) and detail (exactly one shard); older versions show a no-data state.
       const entityIndexRow = manifest.files.find(row => row.kind === 'entities-index');
       const entityRoute = (category, query = {}) => `/mechanics/${category ? category + '/' : ''}?` + new URLSearchParams({ ...query, ...params });
       if (entityIndexRow) {
-        const entityIndex = await (await page.request.get(origin + prefix + entityIndexRow.path)).json();
+        const entityIndex = await getDomain(entityIndexRow.path);
         const entityRequests = [];
         const onEntityRequest = request => { const { pathname } = new URL(request.url()); if (pathname.startsWith(prefix + 'domains/entities/')) entityRequests.push(pathname); };
         page.on('request', onEntityRequest);
@@ -194,9 +212,9 @@ export async function runSourceBrowserSmoke(distPath, verification, { origin } =
         assert.deepEqual(entityRequests, [], 'entity list requests no detail shard');
         const entity = entityIndex.items.find(item => item.category === firstCategory.category);
         await goto(entityRoute(firstCategory.category, { id: entity.id }));
-        const shard = await (await page.request.get(origin + prefix + entity.path)).json();
+        const shard = await getDomain(entity.path);
         assert.equal(await page.locator('#main .source-entity-table tbody tr').count(), Object.keys(shard.items[0].values.fields).length);
-        assert.deepEqual(entityRequests, [prefix + entity.path], 'entity detail requests exactly the selected shard');
+        assert.deepEqual(entityRequests, emitted(entity.path), 'entity detail requests exactly the selected shard');
         page.off('request', onEntityRequest);
         if (pointer.game_version === version.game_version) {
           visualRoutes.set('mechanics', entityRoute(null));

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { webcrypto } from 'node:crypto';
 
 import { loadW14HistoryPackage, renderW14HistoryPage } from '../web/history-page.mjs';
+import { splitIntoParts } from '../web/byte-parts.mjs';
 
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
 const HISTORY_ROOT = path.join(REPO_ROOT, 'content', 'history', '1.13.1');
@@ -16,6 +17,20 @@ async function fixedBytes() {
     manifest: await readFile(path.join(HISTORY_ROOT, 'manifest.json')),
     projection: await readFile(path.join(HISTORY_ROOT, 'player-index.json')),
   };
+}
+
+// Public files as emitted: the fixed manifest plus raw-byte projection parts.
+function publicFiles(fixed, projection = fixed.projection) {
+  return new Map([
+    ['/history/1.13.1/manifest.json', fixed.manifest],
+    ...splitIntoParts('history/1.13.1/player-index.json', projection).map(([name, bytes]) => ['/' + name, bytes]),
+  ]);
+}
+
+function servePublic(files, url) {
+  const bytes = files.get(url.pathname);
+  if (!bytes) return response('not found', url.href, 'text/plain; charset=utf-8', 404);
+  return response(bytes, url.href, url.pathname.endsWith('.bin') ? 'application/octet-stream' : 'application/json; charset=utf-8');
 }
 
 function response(bytes, url, contentType = 'application/json; charset=utf-8', status = 200) {
@@ -71,19 +86,19 @@ function emptyHistoryResult() {
 test('UnitT10_loads-only-the-pinned-same-origin-history-files', async () => {
   const fixed = await fixedBytes();
   const seen = [];
+  const files = publicFiles(fixed);
   const fetchImpl = async (input, init) => {
     const url = new URL(String(input));
     seen.push({ url: url.href, init });
-    const bytes = url.pathname.endsWith('/manifest.json') ? fixed.manifest : fixed.projection;
-    return response(bytes, url.href);
+    return servePublic(files, url);
   };
   const result = await loadW14HistoryPackage({ fetchImpl, cryptoApi: webcrypto, pageUrl: PAGE_URL });
   assert.equal(result.manifest.gameVersion, '1.13.1');
   assert.equal(result.projection.entries.length, 1617);
-  assert.equal(seen.length, 2);
-  assert.deepEqual(seen.map(row => new URL(row.url).pathname), [
-    '/history/1.13.1/manifest.json', '/history/1.13.1/player-index.json',
-  ]);
+  assert.deepEqual(result.projection, JSON.parse(fixed.projection));
+  assert.deepEqual(seen.map(row => new URL(row.url).pathname), [...files.keys()]);
+  assert.equal(seen.length, 3, 'manifest plus two projection parts');
+  assert.ok(seen.slice(1).every(row => /\/player-index\.part-\d{4}\.bin$/.test(new URL(row.url).pathname)));
   assert.ok(seen.every(row => row.init.method === 'GET' && row.init.redirect === 'error'));
   assert.ok(seen.every(row => row.init.credentials === 'same-origin'));
 });
@@ -107,13 +122,17 @@ test('UnitT20_rejects-redirects-http-errors-and-projection-byte-tampering', asyn
   };
   await assert.rejects(loadW14HistoryPackage({ fetchImpl: missingFetch, cryptoApi: webcrypto, pageUrl: PAGE_URL }), /HTTP 404|JSON/u);
 
-  let projectionBytes = fixed.projection;
-  const tamperedFetch = async input => {
-    const url = new URL(String(input));
-    if (url.pathname.endsWith('/player-index.json')) projectionBytes = Buffer.from(fixed.projection).subarray(0, fixed.projection.length - 1);
-    return response(url.pathname.endsWith('/manifest.json') ? fixed.manifest : projectionBytes, url.href);
-  };
-  await assert.rejects(loadW14HistoryPackage({ fetchImpl: tamperedFetch, cryptoApi: webcrypto, pageUrl: PAGE_URL }), /digest|byte length|fixed projection/u);
+  const truncated = publicFiles(fixed, Buffer.from(fixed.projection).subarray(0, fixed.projection.length - 1));
+  const truncatedFetch = async input => servePublic(truncated, new URL(String(input)));
+  await assert.rejects(loadW14HistoryPackage({ fetchImpl: truncatedFetch, cryptoApi: webcrypto, pageUrl: PAGE_URL }), /digest|byte length|fixed projection/u);
+
+  const flipped = Buffer.from(fixed.projection); flipped[flipped.length - 10] ^= 1;
+  const flippedFiles = publicFiles(fixed, flipped);
+  await assert.rejects(loadW14HistoryPackage({ fetchImpl: async input => servePublic(flippedFiles, new URL(String(input))), cryptoApi: webcrypto, pageUrl: PAGE_URL }), /digest|byte length|fixed projection/u);
+
+  const jsonTyped = publicFiles(fixed);
+  const wrongTypeFetch = async input => { const url = new URL(String(input)); return response(jsonTyped.get(url.pathname), url.href); };
+  await assert.rejects(loadW14HistoryPackage({ fetchImpl: wrongTypeFetch, cryptoApi: webcrypto, pageUrl: PAGE_URL }), /binary content type/u);
 });
 
 // Scenario: A current-page footer is already populated before the history renderer handles loading, error, invalid, or ready state.
