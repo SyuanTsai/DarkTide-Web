@@ -325,6 +325,7 @@ p { margin: .45rem 0 1rem; }
 .history-page { max-width: 72rem; min-width: 0; margin-inline: auto; }
 .history-page h1, .history-page h2, .history-page p, .history-results a { overflow-wrap: anywhere; }
 .history-badge { display: inline-block; margin: 0 0 .6rem; padding: .25rem .55rem; border: 1px solid var(--warning-border); border-radius: 999px; color: var(--warning-text); font-size: .9rem; font-weight: 800; }
+.source-erratum-badge { display: inline-block; margin-inline-start: .4rem; padding: .05rem .45rem; border: 1px solid var(--warning-border); border-radius: 999px; color: var(--warning-text); font-size: .85rem; font-weight: 800; white-space: nowrap; }
 .history-notice, .history-coverage-note { padding: .8rem 1rem; border-left: 3px solid var(--gold); background: var(--surface); color: var(--text); }
 .history-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(10rem, .35fr) auto; align-items: end; gap: .65rem; margin-block: 1.2rem; }
 .history-filters label { display: grid; gap: .3rem; color: var(--muted); font-weight: 700; }
@@ -517,3 +518,22 @@ p { margin: .45rem 0 1rem; }
 #main > article.shared-entry dl > dt { color: var(--muted); }
 #main > nav[aria-label="武器型號"]:not(.weapon-family-grid) { padding: .65rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 #main > a:not(.asset-credit):has(+article.shared-entry) { font-weight: 700; text-decoration: none; }
+
+/* Schema 1.3.0 game mechanics (entity) pages reuse shared cards, lists, tables and navigation. */
+.source-entity-group + .source-entity-group { margin-top: 1.6rem; }
+.source-entity-categories .category-card { min-height: 6rem; justify-content: center; text-decoration: none; color: var(--text); }
+.source-entity-categories .category-card:hover { border-color: var(--accent); background: var(--surface-raised); }
+.source-entity-entry h2 { margin: 0 0 .35rem; font-size: 1.12rem; overflow-wrap: anywhere; }
+.source-entity-name-en { overflow-wrap: anywhere; font-size: .9rem; }
+.source-entity-effect { margin-top: .5rem; }
+.source-entity-detail > section { margin-top: 1rem; }
+.source-entity-detail > section + section { border-top: 1px solid var(--line); padding-top: .75rem; }
+.source-entity-table th, .source-entity-table td { white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+.source-entity-table tbody th { font-weight: 400; color: var(--muted); }
+.source-entity-table td.source-entity-unknown { color: var(--warning-text); }
+.source-entity-table tbody th .source-entity-label { display: block; color: var(--text); }
+.source-entity-table .source-entity-raw { color: var(--muted); font-size: .85em; }
+.source-entity-table td .source-entity-raw { margin-left: .35em; }
+.source-entity-sources code { overflow-wrap: anywhere; word-break: break-word; }
+/* Source game-change rows carry long dotted field paths (e.g. 1.13.4 -> 1.14.3); wrap them inside the page width. */
+#main > article:not([class]) { min-width: 0; overflow-wrap: anywhere; }

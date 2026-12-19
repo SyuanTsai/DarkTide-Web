@@ -4,7 +4,16 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 const execute = promisify(execFile);
 export const CATEGORIES = ['skills', 'weapons', 'blessings', 'terms'];
-export const SUPPORTED_SCHEMA_VERSIONS = Object.freeze({ '1.0.0': { extended: false, mechanics: false }, '1.1.0': { extended: true, mechanics: false }, '1.2.0': { extended: true, mechanics: true } });
+export const SUPPORTED_SCHEMA_VERSIONS = Object.freeze({ '1.0.0': { extended: false, mechanics: false, entities: false }, '1.1.0': { extended: true, mechanics: false, entities: false }, '1.2.0': { extended: true, mechanics: true, entities: false }, '1.3.0': { extended: true, mechanics: true, entities: true } });
+// Schema 1.3.0 single-entity categories: file name -> id kind (Source-Data pipeline/lib/entities.mjs).
+export const ENTITY_CATEGORIES = Object.freeze({
+  perks: 'perk', stimms: 'stimm', enemies: 'enemy', events: 'event',
+  havocModifiers: 'havoc_modifier', maelstromModifiers: 'maelstrom_modifier',
+  blightMarks: 'blight_mark', bossPools: 'boss_pool', difficulties: 'difficulty',
+  encounters: 'encounter', modes: 'mode',
+});
+export const ENTITY_UNKNOWN_REASONS = Object.freeze(['DYNAMIC_VALUE', 'RUNTIME_REFERENCE', 'FUNCTION_GENERATED', 'NOT_FOUND', 'CONDITIONAL_EXPRESSION']);
+export const ENTITY_UNITS = Object.freeze(['ratio', 'percent', 'seconds', 'meters', 'count', 'points', 'multiplier', 'level']);
 const versionPattern = /^[0-9]+(?:\.[0-9]+){1,3}$/;
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const keysOnly = (value, keys) => object(value) && Object.keys(value).every(key => keys.includes(key));
@@ -66,8 +75,14 @@ function validateItem(item, category, ids, features) {
   requireValue(keysOnly(item.explanation, ['effect', 'conditions', 'calculation', 'notes', 'extra', 'effectOrigin']), `${label} explanation invalid`);
   requireValue(!Object.hasOwn(item.explanation, 'effectOrigin') || (features.extended && ['skills', 'blessings'].includes(category) && ['official', 'unofficial-translation'].includes(item.explanation.effectOrigin)), `${label} effectOrigin invalid`);
   requireValue(!Object.hasOwn(item, 'retainedFrom') || (features.extended && keysOnly(item.retainedFrom, ['gameVersion','sourceCommit','textBatch']) && typeof item.retainedFrom.gameVersion === 'string' && versionPattern.test(item.retainedFrom.gameVersion) && typeof item.retainedFrom.sourceCommit === 'string' && /^[a-fA-F0-9]{40}$/.test(item.retainedFrom.sourceCommit) && typeof item.retainedFrom.textBatch === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(item.retainedFrom.textBatch)), `${label} retainedFrom invalid`);
-  requireValue(Array.isArray(item.errata) && item.errata.every(x => keysOnly(x, ['locale','official','corrected','valueRefs','sources','anchor']) && ['en', 'zh'].includes(x.locale)
-    && ['official', 'corrected'].every(key => typeof x[key] === 'string') && Array.isArray(x.valueRefs) && x.valueRefs.length > 0 && x.valueRefs.every(pointer) && locations(x.sources)), `${label} errata invalid`);
+  // Schema 1.3.0 adds text errata (kind "text"): wording/mechanic corrections that need no valueRefs.
+  // A text erratum may be marked "unverified": a community claim whose numbers could not be derived from source.
+  const textErratum = x => features.entities && x.kind === 'text' && keysOnly(x, ['kind','locale','official','corrected','valueRefs','sources','anchor','verification'])
+    && (!Object.hasOwn(x, 'verification') || x.verification === 'unverified') && x.official.length > 0 && x.corrected.length > 0 && (!Object.hasOwn(x, 'valueRefs') || Array.isArray(x.valueRefs) && x.valueRefs.every(pointer));
+  const numericErratum = x => (!Object.hasOwn(x, 'kind') || features.entities && x.kind === 'numeric') && keysOnly(x, ['kind','locale','official','corrected','valueRefs','sources','anchor'])
+    && Array.isArray(x.valueRefs) && x.valueRefs.length > 0 && x.valueRefs.every(pointer);
+  requireValue(Array.isArray(item.errata) && item.errata.every(x => object(x) && ['en', 'zh'].includes(x.locale)
+    && ['official', 'corrected'].every(key => typeof x[key] === 'string') && (textErratum(x) || numericErratum(x)) && locations(x.sources)), `${label} errata invalid`);
   requireValue(item.errata.every(x => !Object.hasOwn(x, 'anchor') || (keysOnly(x.anchor, ['field','locale','text','occurrence','itemId','param','tier']) && ['official', 'name', 'displayParameter'].includes(x.anchor.field) && x.anchor.locale === x.locale && typeof x.anchor.text === 'string' && x.anchor.text.length > 0 && Number.isInteger(x.anchor.occurrence) && x.anchor.occurrence >= 1 && (!Object.hasOwn(x.anchor, 'itemId') || typeof x.anchor.itemId === 'string' && /^darktide:(skill|weapon|blessing|term):[a-z0-9_.:-]+$/.test(x.anchor.itemId)) && (x.anchor.field === 'displayParameter' ? typeof x.anchor.param === 'string' && /^[a-z][a-z0-9_]*$/.test(x.anchor.param) && (!Object.hasOwn(x.anchor, 'tier') || Number.isInteger(x.anchor.tier) && x.anchor.tier >= 1 && x.anchor.tier <= 4) && ((x.anchor.itemId?.startsWith('darktide:blessing:') ?? (category === 'blessings')) ? Object.hasOwn(x.anchor, 'tier') : true) : !Object.hasOwn(x.anchor, 'param') && !Object.hasOwn(x.anchor, 'tier')))), `${label} errata anchor invalid`);
   requireValue(object(item.source) && /^[a-fA-F0-9]{40}$/.test(item.source.commit) && Array.isArray(item.source.files), `${label} source invalid`);
   requireValue(!Object.hasOwn(item.source, 'valueSources') || features.mechanics && ['skills','blessings'].includes(category) && object(item.source.valueSources) && Object.entries(item.source.valueSources).every(([key, value]) => pointer(key) && locations(value)), `${label} valueSources invalid`);
@@ -109,6 +124,52 @@ function validateItem(item, category, ids, features) {
   }
 }
 
+const entityScalar = v => typeof v === 'string' || typeof v === 'boolean' || typeof v === 'number' && Number.isFinite(v);
+function validateEntityItem(category, item, sourceCommit, ids) {
+  const kind = ENTITY_CATEGORIES[category], label = `${category}/${item?.id}`;
+  requireValue(keysOnly(item, ['id', 'key', 'name', 'official', 'explanation', 'errata', 'source', 'values']), `${label} entity properties invalid`);
+  const o = item.official;
+  requireValue(!Object.hasOwn(item, 'official') || keysOnly(o, ['en', 'zh']) && Object.keys(o).length === 2
+    && ['en', 'zh'].every(k => o[k] === null || typeof o[k] === 'string' && o[k].length > 0) && (o.en !== null || o.zh !== null), `${label} official invalid`);
+  requireValue(typeof item.key === 'string' && /^[a-z0-9_.-]+$/.test(item.key) && item.id === `darktide:${kind}:${item.key}`, `${label} invalid id`);
+  requireValue(!ids.has(item.id), `${label} duplicate id`); ids.add(item.id);
+  const n = item.name;
+  requireValue(keysOnly(n, ['en', 'zh', 'origin']) && Object.keys(n).length === 3 && typeof n.en === 'string' && n.en.length > 0
+    && (n.zh === null || typeof n.zh === 'string' && n.zh.length > 0) && ['official', 'internal'].includes(n.origin), `${label} name invalid`);
+  const e = item.explanation, sections = ['effect', 'conditions', 'calculation', 'notes', 'extra'];
+  requireValue(keysOnly(e, sections) && sections.every(key => typeof e[key] === 'string') && e.effect.length > 0, `${label} explanation invalid`);
+  // Entities carry only text errata that quote their own official description.
+  requireValue(Array.isArray(item.errata) && item.errata.every(x => keysOnly(x, ['kind', 'locale', 'official', 'corrected', 'sources', 'verification'])
+    && Object.keys(x).length === (Object.hasOwn(x, 'verification') ? 6 : 5) && (!Object.hasOwn(x, 'verification') || x.verification === 'unverified')
+    && x.kind === 'text' && ['en', 'zh'].includes(x.locale) && typeof x.official === 'string' && x.official.length > 0 && typeof o?.[x.locale] === 'string' && o[x.locale].includes(x.official)
+    && typeof x.corrected === 'string' && x.corrected.length > 0 && Array.isArray(x.sources) && x.sources.length > 0 && x.sources.every(f => location(f) && Object.keys(f).length === 2)), `${label} errata invalid`);
+  const s = item.source;
+  requireValue(keysOnly(s, ['commit', 'files']) && s.commit === sourceCommit && Array.isArray(s.files) && s.files.length > 0
+    && s.files.every(f => location(f) && Object.keys(f).length === 2 && f.path.startsWith('scripts/')), `${label} source invalid`);
+  const fields = item.values?.fields;
+  requireValue(keysOnly(item.values, ['fields']) && object(fields), `${label} values invalid`);
+  for (const [key, v] of Object.entries(fields)) {
+    requireValue(/^[a-z][a-z0-9_]*$/.test(key) && keysOnly(v, ['value', 'unit', 'unknown']) && Object.hasOwn(v, 'value')
+      && (!Object.hasOwn(v, 'unit') || ENTITY_UNITS.includes(v.unit))
+      && (v.value === null ? ENTITY_UNKNOWN_REASONS.includes(v.unknown)
+        : !Object.hasOwn(v, 'unknown') && (entityScalar(v.value) || Array.isArray(v.value) && v.value.length > 0 && v.value.every(x => x === null || entityScalar(x)))),
+    `${label} values.fields.${key} invalid`);
+  }
+}
+export function validateEntityFile(category, file, version) {
+  requireValue(Object.hasOwn(ENTITY_CATEGORIES, category), `unknown entity category ${category}`);
+  requireValue(keysOnly(file, ['schemaVersion', 'category', 'gameVersion', 'sourceCommit', 'textBatch', 'items']), `${version}/${category}.json properties invalid`);
+  requireValue(SUPPORTED_SCHEMA_VERSIONS[file.schemaVersion]?.entities === true, `${version}/${category}.json unsupported schemaVersion ${file.schemaVersion}`);
+  requireValue(file.category === category && file.gameVersion === version && Array.isArray(file.items) && file.items.length > 0, `${version}/${category}.json metadata invalid`);
+  requireValue(/^[a-f0-9]{40}$/.test(file.sourceCommit) && typeof file.textBatch === 'string' && file.textBatch.length > 0, `${version}/${category}.json source metadata invalid`);
+  const ids = new Set();
+  file.items.forEach((item, index) => {
+    validateEntityItem(category, item, file.sourceCommit, ids);
+    requireValue(index === 0 || file.items[index - 1].id < item.id, `${version}/${category}.json items must be sorted by id`);
+  });
+  return file;
+}
+
 export async function loadSourceData({ directory, commit, fixture = false }) {
   directory = path.resolve(directory);
   let head;
@@ -147,6 +208,19 @@ export async function loadSourceData({ directory, commit, fixture = false }) {
     }
     requireValue(CATEGORIES.every(c => files[c].schemaVersion === files.skills.schemaVersion && files[c].sourceCommit === files.skills.sourceCommit && files[c].textBatch === files.skills.textBatch), `${version} files disagree`);
     requireValue(version !== current.gameVersion || files.skills.schemaVersion === current.schemaVersion, `${version} current schemaVersion mismatch`);
+    if (SUPPORTED_SCHEMA_VERSIONS[files.skills.schemaVersion].entities) {
+      const entities = {};
+      for (const category of Object.keys(ENTITY_CATEGORIES)) {
+        const file = validateEntityFile(category, await read(`${version}/${category}.json`), version);
+        requireValue(file.schemaVersion === files.skills.schemaVersion && file.sourceCommit === files.skills.sourceCommit && file.textBatch === files.skills.textBatch, `${version} files disagree`);
+        entities[category] = file;
+      }
+      files.entities = entities;
+    } else {
+      for (const category of Object.keys(ENTITY_CATEGORIES)) {
+        requireValue(!await lstat(path.join(directory, 'data', version, `${category}.json`)).catch(() => null), `${version}/${category}.json requires schemaVersion 1.3.0`);
+      }
+    }
     dataByVersion[version] = files;
   }
   return { current, dataByVersion, rawFiles, commit: head ?? current.sourceCommit };

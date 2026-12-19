@@ -5,7 +5,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { DOMAIN_KINDS, validateManifest } from './content/contract-release.mjs';
-import { FIXED_HISTORY_SOURCE } from './content/contract-w14-history.mjs';
+import { FIXED_HISTORY_SOURCE, w14HistoryPublicPaths } from './content/contract-w14-history.mjs';
 import { hashNamedFiles } from '../src/static/common.mjs';
 import { createSharedViewModel } from '../web/shared-view.mjs';
 import { retainedBlessingIdForCurrentId } from '../web/shared-render.mjs';
@@ -539,9 +539,8 @@ export async function runSharedBrowserSmoke(distPath, verification, { origin } =
       : [...shared.requestedPaths].sort();
     assertExactRequestedPaths(requestedPaths, expectedPaths);
     assertExactDataRequestPaths(requestedDataPaths, expectedPaths, [...expectedRetainedPaths]);
-    assert.deepEqual([...requestedHistoryPaths].sort(), [
-      '/history/1.13.1/manifest.json', '/history/1.13.1/player-index.json',
-    ], 'the searchable history list requests exactly the existing fixed manifest and player index');
+    assert.deepEqual([...requestedHistoryPaths].sort(), w14HistoryPublicPaths().map(name => '/' + name).sort(),
+      'the searchable history list requests exactly the fixed manifest and the player index parts');
     assert.deepEqual(historyFailures, [], 'the verified historical package has no failed same-origin requests');
     assert.deepEqual(dataFailures, [], 'the valid shared artifact has no failed same-origin data requests');
     assert.deepEqual(pageErrors, [], 'valid shared pages have no uncaught browser errors');

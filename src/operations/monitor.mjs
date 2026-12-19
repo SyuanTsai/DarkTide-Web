@@ -1,4 +1,5 @@
 import { MAX_SOURCE_MANIFEST_BYTES } from '../../web/source-client.mjs';
+import { partLayout } from '../../web/byte-parts.mjs';
 import { validateTransportManifest, verifyTransport, MAX_OUTPUT_FILE_BYTES } from '../build/transport.mjs';
 import assert from 'node:assert/strict';
 import { validateSkillShardMapping, validateSkillShardRows } from '../build/site-data.mjs';
@@ -125,6 +126,7 @@ export async function monitorOrigin(origin, { fetch: fetcher = globalThis.fetch,
     commit = manifest.source.commit;
     const prefix = `/data/${dataRevision}/`;
     const paths = new Set();
+    const documents = new Map();
     for (let offset = 0; offset < manifest.files.length; offset += DOMAIN_CONCURRENCY) {
       const batch = manifest.files.slice(offset, offset + DOMAIN_CONCURRENCY);
       const results = await Promise.allSettled(batch.map(async row => {
@@ -133,18 +135,30 @@ export async function monitorOrigin(origin, { fetch: fetcher = globalThis.fetch,
         paths.add(row.path);
         assert.match(row.sha256, /^[a-f0-9]{64}$/);
         assert.ok(Number.isSafeInteger(row.sizeBytes) && row.sizeBytes >= 0 && row.sizeBytes <= 16 * 1024 * 1024);
-        return inspect(prefix + row.path, row.sha256, row.sizeBytes);
+        if (!Object.hasOwn(row, 'partBytes')) {
+          const result = await inspect(prefix + row.path, row.sha256, row.sizeBytes);
+          documents.set(row.path, verifiedResponses.get(prefix + row.path).bytes);
+          return [result];
+        }
+        // Raw-byte parts: check each part, then the reassembled document.
+        assert.ok(Number.isSafeInteger(row.partBytes) && row.partBytes > 0 && row.sizeBytes > row.partBytes, 'invalid domain part layout');
+        const results = [];
+        for (const part of partLayout(row.path, row.sizeBytes, row.partBytes)) results.push(await inspect(prefix + part.path, undefined, part.sizeBytes));
+        const bytes = Buffer.concat(results.map(result => verifiedResponses.get(result.path).bytes));
+        assert.equal(sha256(bytes), row.sha256, 'public content hash: ' + prefix + row.path);
+        documents.set(row.path, bytes);
+        return results;
       }));
       // Wait for the batch, then record checks and select failures in manifest order.
       for (const result of results) {
         if (result.status === 'rejected') throw result.reason;
-        checks.push(result.value);
+        checks.push(...result.value);
       }
     }
     for (const row of manifest.files) assert.ok(Array.isArray(row.dependencies) && row.dependencies.every(p => paths.has(p)));
     if (manifest.schemaVersion === '3.1.0') {
       validateSkillShardRows(manifest.files);
-      validateSkillShardMapping(manifest.files, path => JSON.parse(verifiedResponses.get(prefix + path).bytes));
+      validateSkillShardMapping(manifest.files, path => JSON.parse(documents.get(path)));
     }
   }
   const current = JSON.parse(await check('/source-data/current.json'));

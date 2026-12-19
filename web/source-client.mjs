@@ -1,5 +1,6 @@
 // Direct Source-Data consumer. Retained W02 clients remain available separately.
 import { WEAPONS_INDEX_PATH, assertWeaponSeriesItems, weaponSeriesIndex } from './source-weapon-series.mjs';
+import { joinParts, partLayout } from './byte-parts.mjs';
 export const MAX_SOURCE_MANIFEST_BYTES = 512 * 1024;
 const hash = async bytes => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
 const jsonBytes = value => new TextEncoder().encode(JSON.stringify(value, null, 2) + '\n');
@@ -23,16 +24,29 @@ function skillShardRows(files, index) {
 
 export function createSourceClient({ build, fetchImpl = globalThis.fetch.bind(globalThis) }) {
   const cache = new Map();
-  const read = async (path, expected, limit) => {
+  const fetchBytes = async (path, limit, contentType = /^application\/json(?:;|$)/i) => {
     if (!path.startsWith('/data/') || path.split('/').includes('..') || path.includes('\\')) throw new Error('Invalid source data path');
     const response = await fetchImpl(path, { redirect: 'error', signal: AbortSignal.timeout(30000) });
-    if (!response.ok || !/^application\/json(?:;|$)/i.test(response.headers.get('content-type') ?? '')) throw new Error(`Source data unavailable: ${path}`);
+    if (!response.ok || !contentType.test(response.headers.get('content-type') ?? '')) throw new Error(`Source data unavailable: ${path}`);
     const reader = response.body.getReader(); const chunks = []; let size = 0;
     try { while (true) { const {value,done} = await reader.read(); if (done) break; size += value.length; if (size > limit) throw new Error('Source data exceeds byte limit'); chunks.push(value); } }
     catch (error) { await reader.cancel(); throw error; } finally { reader.releaseLock(); }
     const bytes = new Uint8Array(size); let offset=0; for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
+    return bytes;
+  };
+  const decode = async (bytes, expected) => {
     if (await hash(bytes) !== expected) throw new Error('Source data hash mismatch');
     return { bytes, value: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) };
+  };
+  const read = async (path, expected, limit) => decode(await fetchBytes(path, limit), expected);
+  // A descriptor with partBytes is served as raw-byte parts; fetch all, then verify the whole document.
+  const readParts = async (base, file) => {
+    const chunks = await Promise.all(partLayout(file.path, file.sizeBytes, file.partBytes).map(async part => {
+      const bytes = await fetchBytes(base + part.path, part.sizeBytes, /^application\/octet-stream(?:;|$)/i);
+      if (bytes.length !== part.sizeBytes) throw new Error('Source domain part size mismatch');
+      return bytes;
+    }));
+    return decode(joinParts(chunks, file.sizeBytes), file.sha256);
   };
   return { async load({ pathname = '/', search = '', force = false } = {}) {
     const requested = new URLSearchParams(search).get('version') ?? build.game_version;
@@ -46,6 +60,7 @@ export function createSourceClient({ build, fetchImpl = globalThis.fetch.bind(gl
       const paths = new Set();
       for (const file of manifest.files) {
         if (!isSourceDomainPath(file.path) || paths.has(file.path) || !Number.isSafeInteger(file.sizeBytes) || file.sizeBytes < 1 || file.sizeBytes > 16 * 1024 * 1024) throw new Error('Invalid source domain descriptor');
+        if (Object.hasOwn(file, 'partBytes') && (!Number.isSafeInteger(file.partBytes) || file.partBytes < 1 || file.sizeBytes <= file.partBytes)) throw new Error('Invalid source domain descriptor');
         paths.add(file.path);
       }
       return { manifest, loaded: new Map() };
@@ -57,7 +72,9 @@ export function createSourceClient({ build, fetchImpl = globalThis.fetch.bind(gl
       if (!file) return null;
       if (selected.has(file.path)) return selected.get(file.path).document;
       if (!loaded.has(file.path)) loaded.set(file.path, (async()=>{
-        const result = await read(`/data/${manifest.dataRevision}/${file.path}`,file.sha256,file.sizeBytes);
+        const result = Object.hasOwn(file, 'partBytes')
+          ? await readParts(`/data/${manifest.dataRevision}/`, file)
+          : await read(`/data/${manifest.dataRevision}/${file.path}`,file.sha256,file.sizeBytes);
         if(result.bytes.length!==file.sizeBytes)throw new Error('Source domain size mismatch');
         return result.value;
       })().catch(error=>{loaded.delete(file.path);throw error;}));
@@ -71,7 +88,7 @@ export function createSourceClient({ build, fetchImpl = globalThis.fetch.bind(gl
     };
     const kind = pathname.split('/')[1];
     const query=new URLSearchParams(search);
-    const kinds = {skills:['skills-index','terms','term-rules','skill-presentation'],terms:['terms','term-rules'],weapons:['weapons-index','icon-presentation',...(query.has('family')||query.has('id')?['blessings-index']:[])],blessings:['blessings-index','icon-presentation'],'game-changes':['game-changes'],announcements:['announcements']}[kind] ?? [];
+    const kinds = {skills:['skills-index','terms','term-rules','skill-presentation'],terms:['terms','term-rules'],weapons:['weapons-index','icon-presentation',...(query.has('family')||query.has('id')?['blessings-index']:[])],blessings:['blessings-index','icon-presentation'],'game-changes':['game-changes'],announcements:['announcements'],mechanics:['entities-index']}[kind] ?? [];
     for(const name of kinds)await load(manifest.files.find(f=>f.kind===name));
     // Home artwork is an enhancement, not a dependency of navigation.
     // Only existing version-verified index/presentation documents are eligible;
@@ -88,6 +105,18 @@ export function createSourceClient({ build, fetchImpl = globalThis.fetch.bind(gl
       }
     }
 
+    // Entity detail: exactly one shard named by the verified entities index.
+    if (kind === 'mechanics' && query.has('id')) {
+      const index = selected.get('domains/entities-index.json')?.document;
+      const category = pathname.split('/')[2];
+      const item = (index?.items ?? []).find(row => row.id === query.get('id') && row.category === category);
+      if (item) {
+        const row = manifest.files.find(file => file.path === item.path);
+        if (!row || row.kind !== 'entity') throw new Error('Invalid index shard');
+        const document = await load(row);
+        if (document?.category !== category || !Array.isArray(document.items) || document.items.length !== 1 || document.items[0]?.id !== item.id) throw new Error('Invalid index shard');
+      }
+    }
     const weaponIndex = kind === 'weapons' ? selected.get(WEAPONS_INDEX_PATH)?.document : null;
     if (weaponIndex?.schemaVersion === '1.0.0') {
       release.weaponSeriesMapping ??= weaponSeriesIndex(manifest.files, weaponIndex, requested);

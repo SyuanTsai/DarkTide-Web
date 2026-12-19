@@ -3,7 +3,8 @@ import { lstat, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyStaticPackage } from '../src/static/verify.mjs';
-import { parseJson, safeRelativePath } from '../src/static/common.mjs';
+import { artifactManifestStorageNames, readArtifactManifest } from '../src/static/artifact-manifest.mjs';
+import { safeRelativePath } from '../src/static/common.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const IMMUTABLE = 'public, max-age=31536000, immutable';
@@ -82,9 +83,11 @@ export async function createStaticServer({ distPath = path.join(ROOT, 'dist'), t
   const resolvedDist = path.resolve(distPath);
   const verified = await verifyStaticPackage(resolvedDist, { transportOptions });
   const manifestBytes = await readFile(path.join(resolvedDist, 'artifact-manifest.json'));
-  const manifest = parseJson(manifestBytes, 'artifact-manifest.json');
-  const available = new Set(manifest.files.map(file => file.path));
-  available.add('artifact-manifest.json');
+  const manifestNames = artifactManifestStorageNames(manifestBytes);
+  const manifestFiles = new Map();
+  for (const name of manifestNames) manifestFiles.set(name, await readFile(path.join(resolvedDist, ...name.split('/'))));
+  const { manifest } = readArtifactManifest(manifestFiles);
+  const available = new Set([...manifest.files.map(file => file.path), ...manifestNames]);
 
   return createServer(async (request, response) => {
     const method = request.method ?? 'GET';

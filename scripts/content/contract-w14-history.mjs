@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { validateLegacyHistorySource } from '../../src/published/contract.mjs';
+import { partLayout, splitIntoParts } from '../../web/byte-parts.mjs';
 
 export const W14_HISTORY_SCHEMA = 'w14.historical-player-index.v1';
 export const W14_HISTORY_DIRECTORY = 'content/history/1.13.1';
@@ -328,6 +329,25 @@ export function verifyW14HistoryPublicFiles({ manifestBytes, projectionBytes }) 
   return { manifest, projection };
 }
 
+export const W14_HISTORY_MANIFEST_OUTPUT = `${W14_HISTORY_OUTPUT_PREFIX}/manifest.json`;
+export const W14_HISTORY_PROJECTION_OUTPUT = `${W14_HISTORY_OUTPUT_PREFIX}/player-index.json`;
+
+/** Emitted public file names: the fixed manifest, then the projection or its raw-byte parts. */
+export function w14HistoryPublicPaths() {
+  const parts = partLayout(W14_HISTORY_PROJECTION_OUTPUT, FIXED_HISTORY_PUBLIC_OUTPUT.projectionByteLength).map(part => part.path);
+  return [W14_HISTORY_MANIFEST_OUTPUT, ...(parts.length ? parts : [W14_HISTORY_PROJECTION_OUTPUT])];
+}
+
+/** Reassemble and verify the emitted public history files from a name -> bytes map. */
+export function readW14HistoryPublicFiles(files) {
+  const names = w14HistoryPublicPaths();
+  const missing = names.filter(name => !Buffer.isBuffer(files.get(name)));
+  if (missing.length) throw new Error('historical public files are missing: ' + missing.join(', '));
+  const manifestBytes = files.get(W14_HISTORY_MANIFEST_OUTPUT);
+  const projectionBytes = Buffer.concat(names.slice(1).map(name => files.get(name)));
+  return { ...verifyW14HistoryPublicFiles({ manifestBytes, projectionBytes }), manifestBytes, projectionBytes, names };
+}
+
 async function readBoundedRegularFile(root, relativePath, maxBytes) {
   const target = path.resolve(root, ...relativePath.split('/'));
   const relative = path.relative(path.resolve(root), target);
@@ -360,8 +380,8 @@ export async function loadW14HistoryStaticFiles(root) {
   }
   verifyW14HistoryPackage({ sourceBytes, projectionBytes, manifestBytes });
   return new Map([
-    [`${W14_HISTORY_OUTPUT_PREFIX}/manifest.json`, manifestBytes],
-    [`${W14_HISTORY_OUTPUT_PREFIX}/player-index.json`, projectionBytes],
+    [W14_HISTORY_MANIFEST_OUTPUT, manifestBytes],
+    ...splitIntoParts(W14_HISTORY_PROJECTION_OUTPUT, projectionBytes),
   ]);
 }
 

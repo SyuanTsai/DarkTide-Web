@@ -16,6 +16,8 @@ import {
 } from '../published/contract.mjs';
 import { verifyStaticPackage } from './verify.mjs';
 import { loadW14HistoryStaticFiles, W14_HISTORY_DIRECTORY } from '../../scripts/content/contract-w14-history.mjs';
+import { artifactManifestFiles } from './artifact-manifest.mjs';
+import { assertEmittedFileSizes } from './size-guard.mjs';
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const BUILD_CONTEXT_MARKER = '__BUILD_CONTEXT__';
@@ -350,7 +352,8 @@ export async function buildStaticSite({ root = DEFAULT_ROOT, mode = 'published',
     ...(sitemap === null ? [] : [['sitemap.xml', sitemap]])
   ]);
   const manifest = makeArtifactManifest(outputFiles, version);
-  outputFiles.set('artifact-manifest.json', Buffer.from(JSON.stringify(manifest, null, 2) + '\n', 'utf8'));
+  for (const [name, bytes] of artifactManifestFiles(manifest)) outputFiles.set(name, bytes);
+  assertEmittedFileSizes([...outputFiles].map(([name, value]) => [name, toBytes(value, name)]));
 
   const stagingDirectory = await mkdtemp(path.join(projectRoot, '.static-build-staging-'));
   let installed = false;

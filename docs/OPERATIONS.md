@@ -26,7 +26,7 @@ Cloudflare Dashboard → `darktide-zh-tw` Overview 已實查顯示：只有 Stat
 
 維護者每週及事件發生時核對上述用量／錯誤趨勢；5xx 出現或流量／傳輸量相對正常基線突增時，檢查路徑、狀態碼和 Security Events，再決定處置。這是已存在、可實際操作的 Dashboard 檢查；沒有聲稱新增 Analytics API、自動用量告警或啟用 Worker Logs。機密流量細節與 Dashboard 截圖不放公開 Repo。
 
-依 2026-10-21 核對的[官方 Static Assets 計費](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)，靜態請求免費且不設數量上限；有 Worker 執行時才另依 Workers 計費。本服務沒有 `main`、`run_worker_first` 或儲存 binding。另按[官方平台上限](https://developers.cloudflare.com/workers/platform/limits/#static-assets)核對 Free 每版本 20,000 檔、單檔 25 MiB；每次發布以 `artifact-manifest.json` 取得實際檔數及最大檔，接近上限前處理，不能拿 Worker 每日 invocation 配額套用純靜態請求。
+依 2026-10-21 核對的[官方 Static Assets 計費](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)，靜態請求免費且不設數量上限；有 Worker 執行時才另依 Workers 計費。本服務沒有 `main`、`run_worker_first` 或儲存 binding。另按[官方平台上限](https://developers.cloudflare.com/workers/platform/limits/#static-assets)核對 Free 每版本 20,000 檔、單檔 25 MiB；每次發布以 `artifact-manifest.json`（超過 512 KiB 時為 schema 2 索引，原文在 `artifact-manifest.part-NNNN.bin`）取得實際檔數及最大檔，接近上限前處理；建置另強制每檔不超過 512 KiB（含原始鏡像 `/source-data/`，沒有例外，見資料發布契約 C4-6），不能拿 Worker 每日 invocation 配額套用純靜態請求。
 
 ## 長期備份與版本對照
 

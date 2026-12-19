@@ -7,7 +7,8 @@ const verify = ({manifest, files}) => verifyTransport(manifest, files, '1.2.3', 
 const fixture = () => create(Buffer.from('abcdefgh'));
 // Scenario: Input sizes straddle both transport limits. Purpose: Preserve the exact representation and legacy availability at each boundary.
 test('UnitT10_transport_boundaries_and_default_constants', () => {
-  assert.equal(SHARD_THRESHOLD, 20971520); assert.equal(MAX_OUTPUT_FILE_BYTES, 26214400);
+  // The raw mirror shares the 512 KiB per-file limit: the original JSON exists exactly when it is the single part.
+  assert.equal(SHARD_THRESHOLD, 524288); assert.equal(MAX_OUTPUT_FILE_BYTES, 524288);
   assert.equal(MAX_SOURCE_CATEGORY_BYTES, 33554432); assert.equal(MAX_SOURCE_VERSION_BYTES, 67108864);
   for (const [size, representation, legacy, count] of [[4,'single',true,1],[5,'raw-byte-shards',true,2],[6,'raw-byte-shards',true,2],[7,'raw-byte-shards',false,2]]) {
     const result = create(Buffer.alloc(size, 65));
@@ -58,4 +59,15 @@ test('UnitT50_transport_rejects_empty_tail_even_when_all_other_checks_match', ()
   x.manifest.parts.push({ index: 3, path: 'weapons.part-0003.bin', offset: 8, sizeBytes: 0, sha256: create(empty).manifest.totalSha256 });
   x.files.set('weapons.part-0003.bin', empty);
   assert.throws(() => verify(x), /invalid source transport/);
+});
+
+// Scenario: Default transport options around the 512 KiB limit. Purpose: Every default output file fits the per-file limit and the legacy JSON is absent once sharded.
+test('UnitT60_default_transport_uses_512KiB_shards', () => {
+  for (const [size, representation, count] of [[524288,'single',1],[524289,'raw-byte-shards',2],[3*524288+7,'raw-byte-shards',4]]) {
+    const bytes = Buffer.alloc(size, 65), result = createTransport('1.2.3', 'blessings', bytes);
+    assert.equal(result.manifest.representation, representation); assert.equal(result.manifest.parts.length, count);
+    assert.equal(result.files.has('blessings.json'), representation === 'single');
+    for (const [name, value] of result.files) assert.ok(value.length <= 524288, name);
+    assert.deepEqual(verifyTransport(result.manifest, result.files, '1.2.3', 'blessings'), bytes);
+  }
 });

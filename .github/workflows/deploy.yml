@@ -52,7 +52,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: SyuanTsai/Darktide-GamesLantern-Assisted-Translation
-          ref: 08106d2f63807c181b2f7694c2614a1a7b53c857
+          ref: a6a9f4e414902c4b290df09b724d71eaa6660f21
           path: .extension-reader
           persist-credentials: false
       - name: Install dependencies
@@ -75,7 +75,7 @@ jobs:
       - name: Verify extension compatibility
         env:
           SOURCE_DATA_COMMIT: ${{ inputs.source_data_commit }}
-        run: node scripts/verify-extension-compat.mjs dist .extension-reader $env:SOURCE_DATA_COMMIT
+        run: node scripts/verify-extension-compat.mjs dist .extension-reader $env:SOURCE_DATA_COMMIT --snapshot
       - name: Verify automatic source order
         id: source_handoff
         if: inputs.source_data_handoff

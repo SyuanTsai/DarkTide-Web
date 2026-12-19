@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readBuiltDomain } from './helpers/domain-reader.mjs';
 import assert from 'node:assert/strict';
 import { loadSourceData, CATEGORIES } from '../src/build/source-data.mjs';
 import { buildSiteData, MAX_DOMAIN_BYTES, boundedShardPaths, weaponFamilyPaths, validateSkillShardMapping } from '../src/build/site-data.mjs';
@@ -117,10 +118,10 @@ test('UnitT20_凍結資料接入與fixture新增移除變動皆可讀', async ()
   const source=await loadSourceData({directory:fileURLToPath(new URL('./fixtures/source-data/',import.meta.url)),fixture:true});
   const frozen=JSON.parse(await readFile(new URL('../content/history/1.13.4/game-changes.json',import.meta.url)));
   const bundle=buildSiteData({source,frozen:{'9.9.1':frozen}});
-  const first=bundle.pointers[0];const old=JSON.parse(bundle.files.get(`data/${first.data_revision}/domains/game-changes.json`));
+  const first=bundle.pointers[0];const old=readBuiltDomain(bundle.files,first.data_revision,'domains/game-changes.json');
   assert.deepStrictEqual(old,frozen);
   const view=createSharedViewModel({domains:[old],gameReleaseId:old.gameReleaseId});assert.equal(view.getGameChanges({}).items.length,18);
-  const next=bundle.pointers[1];const changes=JSON.parse(bundle.files.get(`data/${next.data_revision}/domains/game-changes.json`));
+  const next=bundle.pointers[1];const changes=readBuiltDomain(bundle.files,next.data_revision,'domains/game-changes.json');
   assert.deepEqual([...new Set(changes.changes.map(c=>c.type))].sort(),['added','changed','removed']);
   assert.deepEqual(changes.changes.filter(c=>c.type==='changed').map(c=>c.fields.map(f=>f.path)),[['explanation.effect'],['explanation.effect'],['explanation.effect'],['explanation.effect']]);
 });

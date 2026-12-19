@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { w14HistoryPublicPaths } from '../scripts/content/contract-w14-history.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -249,7 +250,8 @@ test('UnitT55_history_player_projection_is_hashed_as_an_artifact_but_not_current
     const artifact = JSON.parse(await readFile(join(root, 'dist', 'artifact-manifest.json'), 'utf8'));
     const paths = artifact.files.map(file => file.path);
     assert.ok(paths.includes('history/1.13.1/manifest.json'));
-    assert.ok(paths.includes('history/1.13.1/player-index.json'));
+    for (const name of w14HistoryPublicPaths()) assert.ok(paths.includes(name), name);
+    assert.ok(!paths.includes('history/1.13.1/player-index.json'), 'the oversized projection is emitted only as parts');
     assert.ok(!paths.includes('history/1.13.1/source-content.json'), 'technical source package must not be deployed');
     const redirects = await readFile(join(root, 'dist', '_redirects'), 'utf8');
     assert.match(redirects, /^\/history\/1\.13\.1 \/ 200$/m);
@@ -260,14 +262,15 @@ test('UnitT55_history_player_projection_is_hashed_as_an_artifact_but_not_current
     assert.match(headers, /^\/history\/1\.13\.1\/\*\r?\n  Cache-Control: no-cache, must-revalidate$/m);
     const manifestOutputBytes = await readFile(join(root, 'dist', 'history/1.13.1/manifest.json'));
     const manifest = JSON.parse(manifestOutputBytes.toString('utf8'));
-    const projection = await readFile(join(root, 'dist', 'history/1.13.1/player-index.json'));
+    const projectionParts = await Promise.all(w14HistoryPublicPaths().slice(1).map(name => readFile(join(root, 'dist', name))));
+    const projection = Buffer.concat(projectionParts);
     assert.equal(manifest.source.sha256, '3f3c24874004d67aa7e03b045ca5f9a7409a0bea3e9136247852c26ec2c34bcc');
     assert.equal(manifest.projection.sha256, createHash('sha256').update(projection).digest('hex'));
     assert.ok(projection.length < 2_000_000, 'history output remains the bounded player projection');
     const verified = await verifyStaticPackage(join(root, 'dist'));
     assert.deepEqual(verified.history_files, [
       { path: '/history/1.13.1/manifest.json', size_bytes: manifestOutputBytes.byteLength, sha256: createHash('sha256').update(manifestOutputBytes).digest('hex') },
-      { path: '/history/1.13.1/player-index.json', size_bytes: projection.byteLength, sha256: createHash('sha256').update(projection).digest('hex') },
+      ...w14HistoryPublicPaths().slice(1).map((name, index) => ({ path: '/' + name, size_bytes: projectionParts[index].byteLength, sha256: createHash('sha256').update(projectionParts[index]).digest('hex') })),
     ]);
   } finally {
     await disposeBuildRoot(root);

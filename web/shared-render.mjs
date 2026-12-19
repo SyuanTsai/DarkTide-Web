@@ -1,5 +1,6 @@
 import { sourceItemPresentation, sourceChangeValueText, sourceSkillPresentation, sourceIconPresentation, sourceWeaponFamilies, createSharedViewModel, validateAnnouncement } from './shared-view.mjs';
 import { formatSkillName } from './skill-presentation.mjs';
+import { renderSourceEntities, ENTITY_ROUTE, sourceErratumNode } from './source-entities.mjs';
 
 export function blessingListTier(applicability) {
   return applicability.tiers?.includes(4) ? 4 : applicability.tiers?.[0];
@@ -2503,7 +2504,12 @@ function renderSourceItem(parent, item, schemaVersion, context, skillIcons, name
   }
   if (p.errata.length) {
     const errata = node('section', null, 'source-errata'); errata.append(node('h3', '勘誤'));
-    for (const row of p.errata) errata.append(node('p', `${row.official} → ${row.corrected}`));
+    for (const row of p.errata.filter(row => row.kind !== 'text')) errata.append(node('p', `${row.official} → ${row.corrected}`));
+    // Text errata correct wording or mechanics; show the correction itself, Chinese first, English folded.
+    const text = p.errata.filter(row => row.kind === 'text');
+    for (const row of text.filter(row => row.locale === 'zh')) errata.append(sourceErratumNode(row, 'source-erratum-text'));
+    const english = text.filter(row => row.locale === 'en');
+    if (english.length) { const details = node('details'); details.append(node('summary', '英文勘誤')); for (const row of english) details.append(sourceErratumNode(row)); errata.append(details); }
     article.append(errata);
   }
   if (!p.modern) for (const section of p.sections) { const block = node('section'); block.dataset.section = section.key; block.append(node('h3', section.label), node('p', section.text)); article.append(block); }
@@ -2562,6 +2568,10 @@ function renderSourcePage({ main, buildMeta, result, url }) {
         for(const field of change.fields ?? []) article.append(node('p',`${field.path}：${sourceChangeValueText(field.previous)} → ${sourceChangeValueText(field.current)}`));main.append(article);
       }
     }
+  } else if(route===ENTITY_ROUTE) {
+    renderSourceEntities({ main, result, url, domain, setMetadata, renderSearch, syncSharedSearchQuery, renderNotFound: renderSourceNotFound });
+    main.focus();
+    return;
   } else if(['skills','weapons','blessings','terms'].includes(route)) {
     if (url.pathname !== `/${route}/` && url.pathname !== `/${route}`) return renderSourceNotFound(main, url);
     const labels={skills:'技能／天賦',weapons:'武器',blessings:'祝福',terms:'術語'};main.append(node('h1',labels[route]));
@@ -2745,6 +2755,7 @@ function renderSourcePage({ main, buildMeta, result, url }) {
       ['weapons','武器','武器型號與素質'], ['skills','技能','職業天賦樹與技能效果'],
       ['blessings','祝福','祝福效果與等級'], ['terms','術語','繁體中文譯名與規則'],
       ['game-changes','遊戲變更紀錄','版本差異與更新紀錄'], ['announcements','公告','遊戲公告與消息'],
+      ...(result.manifest.files?.some(row => row.kind === 'entities-index') ? [[ENTITY_ROUTE,'遊戲機制','特長、興奮劑、敵人、任務事件與修正']] : []),
     ]) {
       const card = link(homeHref(route), null, 'surface category-card');
       const icons = categoryArtwork[route];

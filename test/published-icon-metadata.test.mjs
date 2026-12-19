@@ -13,7 +13,7 @@ const sha256 = value => createHash('sha256').update(value).digest('hex');
 // Scenario: The published package references all verified remote icons.
 // Purpose: Prevent missing hashes, unsupported media, or an attachment identity mismatch.
 test('UnitT10_published_icons_have_verified_remote_metadata', () => {
-  assert.equal(content.assets.length, 847);
+  assert.equal(content.assets.length, 854);
   for (const asset of content.assets) {
     assert.equal(asset.path, null, asset.asset_id);
     assert.match(asset.sha256, /^[a-f0-9]{64}$/, asset.asset_id);
@@ -23,11 +23,11 @@ test('UnitT10_published_icons_have_verified_remote_metadata', () => {
   assert.equal(content.game_version, '1.13.1');
 });
 
-// Scenario: Two placeholder families use defaults while other families have mastery icons.
-// Purpose: Keep all 70 families and 135 marks consistent with their verified icons or defaults.
+// Scenario: Two placeholder families use defaults while every other family, including the seven 1.14.3 families, has a mastery icon.
+// Purpose: Keep all 77 families and 144 marks consistent with their verified icons or defaults.
 test('UnitT20_weapon_families_and_marks_share_mastery_icons', () => {
-  assert.equal(content.weapons.length, 70);
-  assert.equal(content.marks.length, 135);
+  assert.equal(content.weapons.length, 77);
+  assert.equal(content.marks.length, 144);
   const weapons = new Map(content.weapons.map(weapon => [weapon.weapon_id, weapon]));
   for (const weapon of content.weapons) {
     if (placeholderFamilies.has(weapon.weapon_id)) {

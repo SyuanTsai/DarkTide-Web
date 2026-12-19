@@ -11,6 +11,8 @@ import { createSourceClient } from '../web/source-client.mjs';
 import { verifySourceStaticFiles } from '../src/build/verify.mjs';
 import { sha256, hashNamedFiles, jsonBytes } from '../src/static/common.mjs';
 import { mixedSourceFixture, collectFiles, sourceSizes, transportOptions } from './syp391-fixture.mjs';
+import { MAX_EMITTED_FILE_BYTES } from '../src/static/size-guard.mjs';
+import { w14HistoryPublicPaths } from '../scripts/content/contract-w14-history.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 // Scenario: Legal blessing IDs contain enough repeated characters or separators to exceed filesystem filename limits.
 // Purpose: A complete build keeps their shard names bounded and the browser can load each original ID.
@@ -76,7 +78,9 @@ test('InterT10_完整建置與分檔契約檢查', async () => {
     const collect=async(dir,prefix='')=>{const files=new Map();for(const entry of await readdir(dir,{withFileTypes:true})){const name=prefix+entry.name;if(entry.isDirectory())for(const [k,v] of await collect(path.join(dir,entry.name),name+'/'))files.set(k,v);else files.set(name,await readFile(path.join(dir,entry.name)));}return files;};
     const first=await collect(path.join(temp,'dist'));await buildSourceSite(opts);assert.deepEqual(await collect(path.join(temp,'dist')),first);
     const verified=await verifyStaticPackage(path.join(temp,'dist'));assert.equal(verified.game_releases.length,2);
-    assert.ok(first.has('history/1.13.1/player-index.json'));
+    assert.ok(!first.has('history/1.13.1/player-index.json'));
+    assert.ok(w14HistoryPublicPaths().every(name => first.has(name)));
+    for (const [name, bytes] of first) assert.ok(bytes.length <= MAX_EMITTED_FILE_BYTES, name);
     assert.deepEqual(first.get('source-data/current.json'),await readFile(path.join(root,'test/fixtures/source-data/data/current.json')));
     const headers=first.get('_headers').toString();assert.match(headers,/Access-Control-Allow-Origin: \*/);assert.match(headers,/Access-Control-Allow-Methods: GET, HEAD/);
     assert.match(headers,/\/source-data\/current.json\n  ! Cache-Control\n  Cache-Control: no-cache/);
@@ -128,7 +132,10 @@ test('InterT30_output_limit_preserves_previous_dist', async () => {
     for (const name of ['web','content/history','content/authoring/v2','content/reference']) await cp(path.join(root,name),path.join(temp,name),{recursive:true});
     const opts = {root:temp,sourceData:path.join(root,'test/fixtures/source-data'),fixture:true};
     await buildSourceSite(opts); const before=await collectFiles(path.join(temp,'dist'));
-    await assert.rejects(buildSourceSite({...opts,maxOutputFileBytes:1}),/exceeds/);
+    // The HTML shell is never split, so padding it past the limit must fail the build.
+    const template=path.join(temp,'web','index.html');
+    await writeFile(template,Buffer.concat([await readFile(template),Buffer.alloc(MAX_EMITTED_FILE_BYTES,0x20)]));
+    await assert.rejects(buildSourceSite(opts),/emitted files exceed the per-file size limit: index\.html \(\d+ bytes > 524288\)/);
     assert.deepEqual(await collectFiles(path.join(temp,'dist')),before);
   } finally { await rm(temp,{recursive:true,force:true}); }
 });
@@ -137,9 +144,14 @@ test('InterT30_output_limit_preserves_previous_dist', async () => {
 test('InterT40_output_limit_covers_every_directory_and_manifest', async () => {
   const temp = await mkdtemp(path.join(root,'.static-build-staging-guard-'));
   try {
-    for (const name of ['artifact-manifest.json','data/x','assets/x','history/x','source-data/x']) {
-      const dir=path.join(temp,String(name.length)); await mkdir(path.dirname(path.join(dir,name)),{recursive:true}); await writeFile(path.join(dir,name),'12345');
-      await assert.rejects(verifyStaticPackage(dir,{maxOutputFileBytes:4}),/exceeds 4 bytes/);
+    const oversized = Buffer.alloc(MAX_EMITTED_FILE_BYTES + 1, 0x20);
+    // No file is exempt, the raw /source-data/ mirror included.
+    for (const name of ['artifact-manifest.json','data/x','assets/x','history/x','source-data/x','source-data/9.9.1/skills.manifest.json','source-data/9.9.1/skills.json','source-data/9.9.1/weapons.part-0001.bin','index.html']) {
+      const dir=path.join(temp,String(name.length)+name.replace(/\W/g,'')); await mkdir(path.dirname(path.join(dir,name)),{recursive:true}); await writeFile(path.join(dir,name),oversized);
+      await assert.rejects(verifyStaticPackage(dir),new RegExp('exceed the per-file size limit: '+name.replace(/\./g,'\\.')+' \\(524289 bytes'));
+      // Exactly at the limit passes the size guard and fails later on content.
+      await writeFile(path.join(dir,name),oversized.subarray(1));
+      await assert.rejects(verifyStaticPackage(dir),error=>!/per-file size limit/.test(error.message));
     }
   } finally { await rm(temp,{recursive:true,force:true}); }
 });
