@@ -86,5 +86,19 @@ test('InterT20_effect_repairs_preserve_all_other_public_fields',()=>{
   assert.equal(before.assets.filter(a=>a.asset_id===assetId).length,1);
   before.assets=before.assets.filter(a=>a.asset_id!==assetId);
  }
+ // SYP-945 adds the seven 1.14.3 weapon families with their marks, canonical routes and the pinned 1.14.3 source.
+ const families=JSON.parse(fs.readFileSync(new URL('../docs/acceptance/syp-945-weapon-families/weapon-families.json',import.meta.url)));
+ assert.equal(families.ticket,'SYP-945');
+ assert.equal(families.added_weapons.length,7); assert.equal(families.added_marks.length,9); assert.equal(families.added_routes.length,16);
+ const byKey=(field)=>(a,b)=>a[field]<b[field]?-1:a[field]>b[field]?1:0;
+ for(const w of families.added_weapons){assert.equal(before.weapons.some(x=>x.weapon_id===w.weapon_id),false);assert.deepEqual(w.asset_ids,[]);assert.equal(w.name_zh_tw,null);}
+ before.sources.push(...families.added_sources);
+ before.weapons.push(...families.added_weapons); before.weapons.sort(byKey('weapon_id'));
+ before.marks.push(...families.added_marks); before.marks.sort(byKey('mark_id'));
+ for(const kind of ['weapon','mark']){
+  const first=before.routes.findIndex(r=>r.content_kind===kind);
+  const block=[...before.routes.filter(r=>r.content_kind===kind),...families.added_routes.filter(r=>r.content_kind===kind)].sort(byKey('content_key'));
+  before.routes=before.routes.filter(r=>r.content_kind!==kind); before.routes.splice(first,0,...block);
+ }
  assert.deepEqual(after,before);
 });
