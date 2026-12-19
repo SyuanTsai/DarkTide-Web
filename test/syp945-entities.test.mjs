@@ -230,7 +230,7 @@ test('UnitT60_render_detail_values_unknowns_and_sources', async () => {
 });
 
 // Scenario: Open an entity detail whose zh and en text errata are marked unverified.
-// Purpose: Show the 未經原始碼驗證 badge next to each unverified correction and not on verified ones.
+// Purpose: Show the 數值未經自動比對 badge next to each unverified correction and not on verified ones.
 test('UnitT65_render_detail_marks_unverified_errata', async () => {
   const { index, read } = await builtDomains();
   const perkId = 'darktide:perk:example_block_cost';
@@ -243,10 +243,10 @@ test('UnitT65_render_detail_marks_unverified_errata', async () => {
   ];
   const page = render(`/mechanics/perks/?id=${encodeURIComponent(perkId)}`, [{ kind: 'entities-index', document: index }, { kind: 'entity', document: shard }]);
   const rows = byClass(page, 'source-erratum-text');
-  assert.deepEqual(rows.map(x => x.textContent), ['社群修正。未經原始碼驗證', '原始碼修正。']);
+  assert.deepEqual(rows.map(x => x.textContent), ['社群修正。數值未經自動比對', '原始碼修正。']);
   const badges = byClass(page, 'source-erratum-badge');
-  assert.deepEqual(badges.map(x => x.textContent), ['未經原始碼驗證', '未經原始碼驗證']);
-  assert.match(find(page, x => x.tagName === 'details').at(-1).textContent, /英文勘誤Community fix\.未經原始碼驗證/);
+  assert.deepEqual(badges.map(x => x.textContent), ['數值未經自動比對', '數值未經自動比對']);
+  assert.match(find(page, x => x.tagName === 'details').at(-1).textContent, /英文勘誤Community fix\.數值未經自動比對/);
 });
 
 // Scenario: An older version without entity data, an unknown category and a mismatched id are opened.

@@ -57,7 +57,7 @@ test('SYP945 TE6 unverified is accepted only on text errata', async () => {
   await assert.rejects(load('0.0.1', item => { item.errata.push(textErratum({ kind: 'numeric', valueRefs: ['/params/x'], verification: 'unverified' })); }), /errata invalid/);
   await assert.rejects(load('0.0.0', item => { const { kind, ...numeric } = textErratum({ valueRefs: ['/params/x'], verification: 'unverified' }); item.errata.push(numeric); }), /errata invalid/);
 });
-// Scenario: text errata are rendered with and without verification. Purpose: only unverified errata show the 未經原始碼驗證 badge after the correction.
+// Scenario: text errata are rendered with and without verification. Purpose: only unverified errata show the 數值未經自動比對 badge after the correction.
 test('SYP945 TE7 unverified text errata render a badge', () => {
   const old = globalThis.document;
   globalThis.document = { createElement: tag => new Element(tag) };
@@ -65,7 +65,7 @@ test('SYP945 TE7 unverified text errata render a badge', () => {
     const marked = sourceErratumNode(textErratum({ verification: 'unverified' }), 'source-erratum-text');
     assert.equal(marked.className, 'source-erratum-text');
     assert.equal(marked.textContent, `只有近戰擊殺會觸發。${ERRATUM_UNVERIFIED_TEXT}`);
-    assert.deepEqual(marked.childNodes.map(x => [x.className, x.textContent]), [['source-erratum-badge', '未經原始碼驗證']]);
+    assert.deepEqual(marked.childNodes.map(x => [x.className, x.textContent]), [['source-erratum-badge', '數值未經自動比對']]);
     assert.deepEqual(sourceErratumNode(textErratum(), 'source-erratum-text').childNodes, []);
   } finally { globalThis.document = old; }
 });

@@ -27,8 +27,8 @@ function node(tag, value = null, className = '') {
   if (className) result.className = className;
   return result;
 }
-// An unverified text erratum is a community claim whose numbers could not be derived from source, so it carries a visible badge.
-export const ERRATUM_UNVERIFIED_TEXT = '未經原始碼驗證';
+// An unverified text erratum is consistent with source, but its numbers were not automatically checked against extracted values, so it carries a visible badge.
+export const ERRATUM_UNVERIFIED_TEXT = '數值未經自動比對';
 export function sourceErratumNode(row, className = '') {
   const result = node('p', row.corrected, className);
   if (row.kind === 'text' && row.verification === 'unverified') result.append(node('span', ERRATUM_UNVERIFIED_TEXT, 'source-erratum-badge'));
