@@ -7,15 +7,13 @@ import { validatePublishedContent } from '../src/published/contract.mjs';
 const content = JSON.parse(readFileSync(new URL('../content/published/content.json', import.meta.url), 'utf8'));
 const assets = new Map(content.assets.map(asset => [asset.asset_id, asset]));
 const placeholderFamilies = new Set(['transonic_knife_p1', 'transonic_sword_p1']);
-// Families added in 1.14.3 have no published mastery icon yet, so they use defaults.
-const newFamilies1143 = new Set(['chainsword_2h_p2', 'combatsword_p4', 'combatsword_shield_p1', 'crossbow_p1', 'flamer_pistol_p1', 'maul_2h_p1', 'meltagun_p1']);
 const removedAssets = ['github-7bb974343e7f0310c4ddcb5a6eb70cc53f12a36d5604b3c3cb01a3028ce7c6ce', 'github-381a74c29cc32e3635de36038b00844c5fdc68e18a21b088553875671e93c484'];
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 
 // Scenario: The published package references all verified remote icons.
 // Purpose: Prevent missing hashes, unsupported media, or an attachment identity mismatch.
 test('UnitT10_published_icons_have_verified_remote_metadata', () => {
-  assert.equal(content.assets.length, 847);
+  assert.equal(content.assets.length, 854);
   for (const asset of content.assets) {
     assert.equal(asset.path, null, asset.asset_id);
     assert.match(asset.sha256, /^[a-f0-9]{64}$/, asset.asset_id);
@@ -25,14 +23,14 @@ test('UnitT10_published_icons_have_verified_remote_metadata', () => {
   assert.equal(content.game_version, '1.13.1');
 });
 
-// Scenario: Two placeholder families and the seven 1.14.3 families use defaults while other families have mastery icons.
+// Scenario: Two placeholder families use defaults while every other family, including the seven 1.14.3 families, has a mastery icon.
 // Purpose: Keep all 77 families and 144 marks consistent with their verified icons or defaults.
 test('UnitT20_weapon_families_and_marks_share_mastery_icons', () => {
   assert.equal(content.weapons.length, 77);
   assert.equal(content.marks.length, 144);
   const weapons = new Map(content.weapons.map(weapon => [weapon.weapon_id, weapon]));
   for (const weapon of content.weapons) {
-    if (placeholderFamilies.has(weapon.weapon_id) || newFamilies1143.has(weapon.weapon_id)) {
+    if (placeholderFamilies.has(weapon.weapon_id)) {
       assert.deepEqual(weapon.asset_ids, [], weapon.weapon_id);
       continue;
     }

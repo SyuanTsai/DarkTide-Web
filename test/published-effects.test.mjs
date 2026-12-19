@@ -100,5 +100,14 @@ test('InterT20_effect_repairs_preserve_all_other_public_fields',()=>{
   const block=[...before.routes.filter(r=>r.content_kind===kind),...families.added_routes.filter(r=>r.content_kind===kind)].sort(byKey('content_key'));
   before.routes=before.routes.filter(r=>r.content_kind!==kind); before.routes.splice(first,0,...block);
  }
+ // SYP-945 then binds the Games Lantern mastery icons of the seven 1.14.3 families to each family and its marks.
+ const familyIcons=JSON.parse(fs.readFileSync(new URL('../docs/acceptance/syp-945-weapon-families/weapon-icons.json',import.meta.url)));
+ assert.equal(familyIcons.ticket,'SYP-945'); assert.equal(familyIcons.added_assets.length,7); assert.equal(familyIcons.bindings.length,7);
+ for(const b of familyIcons.bindings){
+  const weapon=before.weapons.find(x=>x.weapon_id===b.weapon_id); assert.deepEqual(weapon.asset_ids,[]); weapon.asset_ids=[b.asset_id];
+  assert.deepEqual(before.marks.filter(m=>m.weapon_id===b.weapon_id).map(m=>m.mark_id),b.mark_ids);
+  for(const m of before.marks.filter(m=>m.weapon_id===b.weapon_id)){assert.deepEqual(m.asset_ids,[]); m.asset_ids=[b.asset_id];}
+ }
+ before.assets.push(...familyIcons.added_assets); before.assets.sort(byKey('asset_id'));
  assert.deepEqual(after,before);
 });
