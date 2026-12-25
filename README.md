@@ -61,12 +61,12 @@
 以已核准的公開 JSON 建置繁體中文技能、天賦樹、武器與祝福網站。網站在 Cloudflare Workers Static Assets 執行，建置與部署由 GitHub Actions 完成。
 
 ## 在 GitHub 部署
-1. 本 PR 合併至 main 後，開啟 Repository Settings → Secrets and variables → Actions。
-2. 新增 Repository Secret，名稱為 `CLOUDFLARE_API_TOKEN`，值填入 Cloudflare Token。
-3. 開啟 Actions → Deploy pinned Source-Data to Cloudflare → Run workflow，選 main，輸入 Source-Data 的完整 40 碼 commit。
+1. 合併前，開啟 Repository Settings → Secrets and variables → Actions。
+2. 確認 Repository Secret `CLOUDFLARE_DARKTIDE_WEB_DEPLOY_ACTIONS_API_TOKEN` 已設定並完成驗證。部署步驟會將它映射到 `CLOUDFLARE_API_TOKEN`。切換驗證完成前保留舊 Secret。
+3. 合併後，需手動部署時才開啟 Actions → Deploy pinned Source-Data to Cloudflare → Run workflow，選 main，輸入 Source-Data 的完整 40 碼 commit。
 4. 工作流測試、建置指定來源、驗證及部署預覽站，通過後發布正式站 `https://darktide.tw-syuan.com`，再核對線上來源 commit 與瀏覽器頁面。
 
-新增或更新 Secret 與 main 更新均不會觸發部署；正式部署只接受手動 Run workflow。缺 Secret 時既有 credential 檢查會中止部署。
+新增或更新 Secret 與 main 更新均不會觸發部署；正式部署由 `workflow_dispatch` 觸發，可由人員手動執行或由 Source-Data 發送。缺 Secret 時既有 credential 檢查會中止部署。
 
 回滾時，從上一個成功部署記錄取得 Source-Data commit，用該 commit 重跑 `deploy.yml`。工作流重新建置、驗證及部署，不依賴舊 state branch 或 shared release 備份。`operations-monitor.yml` 定期驗證公開版本、manifest、分檔雜湊、靜態資產及 404；它不查詢舊備份。WP8 首次部署後，可另開單移除 monitor 的 legacy-w09 相容分支。歷史部署與備份手冊保留於 docs，舊入口已退役。部署契約見[自動部署與相容性把關](docs/contracts/data-publication.md#自動部署與相容性把關)。
 

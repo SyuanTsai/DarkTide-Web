@@ -22,7 +22,7 @@ export function assertDeployWorkflow(workflow){
  const handoff=workflow.on.workflow_dispatch.inputs.source_data_handoff;
  assert.equal(handoff.type,'boolean'); assert.equal(handoff.required,false); assert.equal(handoff.default,false);
  assert.equal(workflow.jobs.deploy.environment,'production');
- assert.ok(JSON.stringify(workflow.jobs.deploy).includes('secrets.CLOUDFLARE_API_TOKEN'));
+ const tokenRef='secrets.CLOUDFLARE_DARKTIDE_WEB_DEPLOY_ACTIONS_API_TOKEN';
  const steps=workflow.jobs.deploy.steps;
  const pinned=steps.find(s=>s.with?.repository==='SyuanTsai/Darktide-GamesLantern-Assisted-Translation');
  assert.equal(pinned?.uses,'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803');
@@ -46,7 +46,8 @@ export function assertDeployWorkflow(workflow){
  assert.ok(steps.indexOf(post[1])>deployIndex && steps.indexOf(post[2])>steps.indexOf(post[1]));
  assert.ok(!workflow.jobs.deploy.if && !workflow.jobs.deploy['continue-on-error']);
  assert.ok(steps.indexOf(pinned)<gateIndex);
- assert.equal(steps.findIndex(s=>JSON.stringify(s).includes('secrets.CLOUDFLARE_API_TOKEN')),deployIndex);
+ assert.equal(steps[deployIndex].env?.CLOUDFLARE_API_TOKEN,'${{ '+tokenRef+' }}');
+ assert.equal(JSON.stringify(workflow).split(tokenRef).length-1,1,'only the deploy step may reference the Cloudflare token');
 
 }
 

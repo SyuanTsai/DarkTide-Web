@@ -46,8 +46,8 @@ The watch runs on `main` at 21:00 Asia/Taipei (13:00 UTC), after both intake att
 
 Configure these repository secrets:
 
-- `ANNOUNCEMENTS_PR_TOKEN`: a fine-grained PAT limited to `SyuanTsai/DarkTide-Web`, with **Contents: Read and write** and **Pull requests: Read and write**. The token is used only for owner identity, the batch push, labels, and PR creation.
-- `OPENAI_API_KEY`: required when the OpenAI Responses API provider is selected.
+- `GH_DARKTIDE_WEB_ANNOUNCEMENT_PR_ACTIONS_PAT`: a fine-grained PAT limited to `SyuanTsai/DarkTide-Web`, with **Contents: Read and write** and **Pull requests: Read and write**. Intake uses the token for owner identity, the batch push, labels, and PR creation. The watch workflow checks its expiry.
+- `OPENAI_DARKTIDE_WEB_ANNOUNCEMENT_TRANSLATION_ACTIONS_API_KEY` is required for the OpenAI Responses API. The translation step maps it to `OPENAI_API_KEY`.
 - `ANTHROPIC_API_KEY`: required when the Anthropic Messages API provider is selected.
 
 The default provider is OpenAI with model `gpt-5.6-sol` and `medium` reasoning effort. Repository variables switch provider/model without a code change:
@@ -69,7 +69,7 @@ gh workflow run announcements-intake.yml -f dry_run=true -f topics=125968 -f bat
 
 To validate translation after today's batch already exists, use an unused eight-digit `batch` override with `dry_run=true`; the normal Taipei-date batch remains the default.
 
-`ANNOUNCEMENTS_TRANSLATOR` chooses the direct `openai` or `anthropic` API, while the provider-specific model variables and `ANNOUNCEMENTS_OPENAI_EFFORT` control the request. If the scan finds no new topics, if the selected provider key is missing, or if a non-dry run lacks `ANNOUNCEMENTS_PR_TOKEN`, the job stops without producing artifacts, branches, or pull requests. After capture has started, dry runs upload the generated batch and credential-free request usage logs but never create a branch or PR. Normal runs retain those logs for 14 days; artifacts must not contain credentials.
+`ANNOUNCEMENTS_TRANSLATOR` chooses the direct `openai` or `anthropic` API, while the provider-specific model variables and `ANNOUNCEMENTS_OPENAI_EFFORT` control the request. If the scan finds no new topics, if the selected provider key is missing, or if a non-dry run lacks `GH_DARKTIDE_WEB_ANNOUNCEMENT_PR_ACTIONS_PAT`, the job stops without producing artifacts, branches, or pull requests. After capture has started, dry runs upload the generated batch and credential-free request usage logs but never create a branch or PR. Normal runs retain those logs for 14 days; artifacts must not contain credentials.
 
 The scheduled watch checks the PAT's `github-authentication-token-expiration` response header. A 401 response or an expiry within 30 days opens or comments on **公告排程 PAT 即將到期**. A missing PAT does not create a reminder.
 

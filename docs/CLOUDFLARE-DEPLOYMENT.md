@@ -3,10 +3,10 @@
 ## 操作入口
 整個建置與部署在 GitHub hosted runner 執行，使用 Node.js 24、固定 lockfile 與 Wrangler。使用者不需要安裝工具或在自己的電腦執行 PowerShell。
 
-在本 PR 合併至 main 後：
+合併前先完成第 1 至 3 步。第 4 至 5 步僅供合併後需要手動部署時使用。
 1. 前往 [Repository Actions Secrets](https://github.com/SyuanTsai/DarkTide-Web/settings/secrets/actions)。
-2. 選 New repository secret。
-3. Name：`CLOUDFLARE_API_TOKEN`；Secret：貼入 Cloudflare Token。
+2. 若尚未設定新名稱，選 New repository secret。
+3. 將核准的 Cloudflare Token 存入 `CLOUDFLARE_DARKTIDE_WEB_DEPLOY_ACTIONS_API_TOKEN`。僅部署步驟會把它映射到 `CLOUDFLARE_API_TOKEN`。合併前驗證新設定，切換成功前保留舊 Secret。
 4. 前往 [GitHub Actions](https://github.com/SyuanTsai/DarkTide-Web/actions)。
 5. 選 `Deploy pinned Source-Data to Cloudflare` → Run workflow → main，填入 `source_data_commit`（40 碼小寫 SHA）→ Run workflow。
 
