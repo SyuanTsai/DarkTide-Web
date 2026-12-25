@@ -86,7 +86,7 @@ test('UnitT40_cloud_intake_uses_one_direct_API_step_and_isolates_provider_secret
   assert.ok(!('GH_TOKEN' in translation.env));
   assert.ok(!('GITHUB_TOKEN' in translation.env));
   assert.match(translation.run, /announcements-translate\.mjs/);
-  assert.deepEqual(secretValueSteps('OPENAI_API_KEY'), [translation]);
+  assert.deepEqual(secretValueSteps('OPENAI_DARKTIDE_WEB_ANNOUNCEMENT_TRANSLATION_ACTIONS_API_KEY'), [translation]);
   assert.deepEqual(secretValueSteps('ANTHROPIC_API_KEY'), [translation]);
 });
 
@@ -105,7 +105,7 @@ test('UnitT45_cloud_intake_upload_requires_all_three_proceed_guards', () => {
 // Scenario: The workflow moves from a dry run to authenticated Git/PR publication.
 // Purpose: keep the PAT out of capture/translation and ensure dry runs cannot reach a write step.
 test('UnitT50_cloud_intake_limits_the_pat_and_dry_run_stops_before_publication', () => {
-  const patSteps = secretValueSteps('ANNOUNCEMENTS_PR_TOKEN');
+  const patSteps = secretValueSteps('GH_DARKTIDE_WEB_ANNOUNCEMENT_PR_ACTIONS_PAT');
   assert.ok(patSteps.length >= 2);
   for (const step of patSteps) {
     assert.match(step.name ?? '', /Configure Git identity|Push|Create pull request|Publish/i);

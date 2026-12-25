@@ -53,7 +53,7 @@ jobs:
           package-manager-cache: false
       - name: Remind the owner before the announcement PAT expires
         env:
-          PAT: ${{ secrets.ANNOUNCEMENTS_PR_TOKEN }}
+          PAT: ${{ secrets.GH_DARKTIDE_WEB_ANNOUNCEMENT_PR_ACTIONS_PAT }}
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
@@ -79,7 +79,7 @@ jobs:
           label=announcements-stale
           body="$RUNNER_TEMP/announcements-pat-expiry.md"
           {
-            echo '公告雲端排程使用的 `ANNOUNCEMENTS_PR_TOKEN` 即將到期或已無法驗證。'
+            echo '公告雲端排程使用的 `GH_DARKTIDE_WEB_ANNOUNCEMENT_PR_ACTIONS_PAT` 即將到期或已無法驗證。'
             echo
             echo "偵測到的到期時間：\`$expiry\`"
             echo

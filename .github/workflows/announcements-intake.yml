@@ -53,8 +53,8 @@ jobs:
           OPENAI_MODEL: ${{ vars.ANNOUNCEMENTS_OPENAI_MODEL }}
           OPENAI_EFFORT: ${{ vars.ANNOUNCEMENTS_OPENAI_EFFORT }}
           ANTHROPIC_MODEL: ${{ vars.ANNOUNCEMENTS_ANTHROPIC_MODEL }}
-          HAS_PR_TOKEN: ${{ secrets.ANNOUNCEMENTS_PR_TOKEN != '' }}
-          HAS_OPENAI_KEY: ${{ secrets.OPENAI_API_KEY != '' }}
+          HAS_PR_TOKEN: ${{ secrets.GH_DARKTIDE_WEB_ANNOUNCEMENT_PR_ACTIONS_PAT != '' }}
+          HAS_OPENAI_KEY: ${{ secrets.OPENAI_DARKTIDE_WEB_ANNOUNCEMENT_TRANSLATION_ACTIONS_API_KEY != '' }}
           HAS_ANTHROPIC_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
         shell: bash
         run: |
@@ -101,13 +101,13 @@ jobs:
           fi
           missing=()
           if [[ "$provider" == openai && "$HAS_OPENAI_KEY" != true ]]; then
-            missing+=(OPENAI_API_KEY)
+            missing+=(OPENAI_DARKTIDE_WEB_ANNOUNCEMENT_TRANSLATION_ACTIONS_API_KEY)
           fi
           if [[ "$provider" == anthropic && "$HAS_ANTHROPIC_KEY" != true ]]; then
             missing+=(ANTHROPIC_API_KEY)
           fi
           if [[ "$DRY_RUN" != true && "$HAS_PR_TOKEN" != true ]]; then
-            missing+=(ANNOUNCEMENTS_PR_TOKEN)
+            missing+=(GH_DARKTIDE_WEB_ANNOUNCEMENT_PR_ACTIONS_PAT)
           fi
           printf 'provider=%s\nmodel=%s\neffort=%s\nbatch=%s\ndry_run=%s\n' \
             "$provider" "$model" "$effort" "$batch" "$DRY_RUN" >> "$GITHUB_OUTPUT"
@@ -222,7 +222,7 @@ jobs:
       - name: Translate with the provider API
         if: ${{ steps.ready.outputs.ready == 'true' && steps.select.outputs.proceed == 'true' && steps.guards.outputs.proceed == 'true' }}
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_DARKTIDE_WEB_ANNOUNCEMENT_TRANSLATION_ACTIONS_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           BATCH: ${{ steps.ready.outputs.batch }}
           MODEL: ${{ steps.ready.outputs.model }}
@@ -313,7 +313,7 @@ jobs:
       - name: Configure Git identity and commit the batch
         if: ${{ steps.ready.outputs.ready == 'true' && steps.select.outputs.proceed == 'true' && steps.guards.outputs.proceed == 'true' && steps.ready.outputs.dry_run == 'false' }}
         env:
-          GH_TOKEN: ${{ secrets.ANNOUNCEMENTS_PR_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_DARKTIDE_WEB_ANNOUNCEMENT_PR_ACTIONS_PAT }}
           BATCH: ${{ steps.ready.outputs.batch }}
           PROVIDER: ${{ steps.ready.outputs.provider }}
           MODEL: ${{ steps.ready.outputs.model }}
@@ -335,7 +335,7 @@ jobs:
       - name: Push announcement branch
         if: ${{ steps.ready.outputs.ready == 'true' && steps.select.outputs.proceed == 'true' && steps.guards.outputs.proceed == 'true' && steps.ready.outputs.dry_run == 'false' }}
         env:
-          GH_TOKEN: ${{ secrets.ANNOUNCEMENTS_PR_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_DARKTIDE_WEB_ANNOUNCEMENT_PR_ACTIONS_PAT }}
           BATCH: ${{ steps.ready.outputs.batch }}
         shell: bash
         run: |
@@ -347,7 +347,7 @@ jobs:
       - name: Create pull request and report final result
         if: ${{ steps.ready.outputs.ready == 'true' && steps.select.outputs.proceed == 'true' && steps.guards.outputs.proceed == 'true' && steps.ready.outputs.dry_run == 'false' }}
         env:
-          GH_TOKEN: ${{ secrets.ANNOUNCEMENTS_PR_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_DARKTIDE_WEB_ANNOUNCEMENT_PR_ACTIONS_PAT }}
           BATCH: ${{ steps.ready.outputs.batch }}
           PROVIDER: ${{ steps.ready.outputs.provider }}
           MODEL: ${{ steps.ready.outputs.model }}
